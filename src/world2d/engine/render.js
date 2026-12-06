@@ -70,13 +70,14 @@ export function render(engine) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = focus ? '#141821' : '#6aa555';
   ctx.fillRect(0, 0, engine.canvas.width, engine.canvas.height);
-  const ox = engine.viewCenterX != null ? engine.viewCenterX : engine.w / 2;
-  const toPx = (X, Y) => [(ox + (X - v.x) * v.ppm) * dpr, (engine.h / 2 + (Y - v.y) * v.ppm) * dpr];
+  const ox = engine._ox();
+  const oy = engine._oy();
+  const toPx = (X, Y) => [(ox + (X - v.x) * v.ppm) * dpr, (oy + (Y - v.y) * v.ppm) * dpr];
   // visible screen-meter rect
   const X0 = v.x - ox / v.ppm;
   const X1 = v.x + (engine.w - ox) / v.ppm;
-  const Y0 = v.y - engine.h / 2 / v.ppm;
-  const Y1 = v.y + engine.h / 2 / v.ppm;
+  const Y0 = v.y - oy / v.ppm;
+  const Y1 = v.y + (engine.h - oy) / v.ppm;
   ctx.imageSmoothingEnabled = true;
   // tile resolution follows the zoom (power of two, 8..128 px/m)
   const tppm = Math.max(8, Math.min(128, 2 ** Math.ceil(Math.log2(Math.max(1, v.ppm * dpr * 0.9)))));
@@ -91,8 +92,7 @@ export function render(engine) {
   }
   // world-space drawing transform (screen meters -> device pixels)
   const S = v.ppm * dpr;
-  const setWorld = () =>
-    ctx.setTransform(S, 0, 0, S, (ox - v.x * v.ppm) * dpr, (engine.h / 2 - v.y * v.ppm) * dpr);
+  const setWorld = () => ctx.setTransform(S, 0, 0, S, (ox - v.x * v.ppm) * dpr, (oy - v.y * v.ppm) * dpr);
   setWorld();
   const px = 1 / v.ppm;
   // markers on the ground

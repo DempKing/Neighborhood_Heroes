@@ -2581,6 +2581,7 @@ body {
 }
 /* on/off switch (Settings) */
 .switch-row {
+  position: relative; /* keeps the hidden checkbox inside scrolling cards (it used to stretch the screen) */
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2925,5 +2926,22 @@ body {
   .title-cloud,
   .title-screen .logo-art {
     animation: none;
+  }
+}
+
+/* creator: side by side, the form scrolls inside its card and the screen itself stays put
+   (scrolling the screen used to slide the preview box away from the kid drawn in it) */
+@media (min-width: 761px) {
+  .screen.creator-screen {
+    overflow: hidden;
+  }
+  .creator-screen .creator {
+    height: calc(100vh - 32px);
+  }
+  .creator-screen .creator .card,
+  .creator-screen .creator-preview {
+    box-sizing: border-box;
+    max-height: 100%;
+    height: 100%;
   }
 }

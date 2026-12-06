@@ -66,8 +66,17 @@ export class Engine {
     this.onQualityChange(q);
   }
   setPreviewMode() {}
-  setViewCenter(px) {
+  /** Centers the view on a screen point (CSS px) instead of the window center; null resets. */
+  setViewCenter(px, py = null) {
     this.viewCenterX = px;
+    this.viewCenterY = px == null ? null : py;
+  }
+  /** Screen x / y (CSS px) the camera target is drawn at. */
+  _ox() {
+    return this.viewCenterX != null ? this.viewCenterX : this.w / 2;
+  }
+  _oy() {
+    return this.viewCenterY != null ? this.viewCenterY : this.h / 2;
   }
 
   /** Matches the canvas to the window size. */
@@ -108,7 +117,16 @@ export class Engine {
   }
 
   setPlayer(look) {
+    const prev = this.player;
     this.player = buildCharacter(look);
+    if (prev) {
+      // swapping looks (creator): keep the pose and show the old art until the new art loads
+      this.player.lastFrame = prev.lastFrame;
+      this.player.anim = prev.anim;
+      this.player.phase = prev.phase;
+      this.player.t = prev.t;
+      this.player.root.visible = prev.root.visible;
+    }
     this._placePlayer();
   }
 
@@ -228,7 +246,8 @@ export class Engine {
     const base = Math.max(34, Math.min(this.w, this.h * 1.6) / 19);
     if (this.camMode === 'cine' && this.cine) {
       const c = this.cine.look || this.cine.center;
-      const ppm = Math.min(this.w, this.h * 1.5) / (this.cine.radius * 2.1);
+      let ppm = Math.min(this.w, this.h * 1.5) / (this.cine.radius * 2.1);
+      if (this.cine.maxPpm) ppm = Math.min(ppm, this.cine.maxPpm);
       // A spinning shot becomes a slow pan in 2D.
       const pan =
         this.cine.spin && !this.cine.turnPlayer
@@ -265,15 +284,17 @@ export class Engine {
   _toWorldScreen(cx, cy) {
     const r = this.canvas.getBoundingClientRect();
     const v = this.view;
-    const ox = this.viewCenterX != null ? this.viewCenterX : this.w / 2;
-    return { X: v.x + (cx - r.left - ox) / v.ppm, Y: v.y + (cy - r.top - this.h / 2) / v.ppm };
+    return { X: v.x + (cx - r.left - this._ox()) / v.ppm, Y: v.y + (cy - r.top - this._oy()) / v.ppm };
   }
 
   /** World position to screen position. */
   toScreen(x, y, z) {
     const v = this.view;
-    const ox = this.viewCenterX != null ? this.viewCenterX : this.w / 2;
-    return { x: ox + (x - v.x) * v.ppm, y: this.h / 2 + (z * PZ - y * PY - v.y) * v.ppm, visible: true };
+    return {
+      x: this._ox() + (x - v.x) * v.ppm,
+      y: this._oy() + (z * PZ - y * PY - v.y) * v.ppm,
+      visible: true,
+    };
   }
 
   // Building views

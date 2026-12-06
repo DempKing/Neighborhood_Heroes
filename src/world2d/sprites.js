@@ -71,8 +71,22 @@ export function specForLook(look, opts = {}) {
 }
 
 const imgCache = new Map();
+const specKeys = new WeakMap();
+/** A cache key covering everything that changes how a spec looks (skin, hair, clothes, shoes, build...). */
+function specKey(sp) {
+  let k = specKeys.get(sp);
+  if (k == null) {
+    try {
+      k = JSON.stringify(sp);
+    } catch {
+      k = `${sp.id}|${sp.top}|${sp.main && sp.main[0]}|${sp.number}|${sp.grade}`;
+    }
+    specKeys.set(sp, k);
+  }
+  return k;
+}
 function frameImage(sp, view, step) {
-  const key = `${sp.id}|${sp.top}|${sp.main && sp.main[0]}|${sp.number}|${sp.grade}|${view}|${step}`;
+  const key = `${specKey(sp)}|${view}|${step}`;
   let e = imgCache.get(key);
   if (!e) {
     const svg = renderCharacter({ ...sp, view, pose: { step } });
@@ -153,8 +167,11 @@ export class Character {
     const ph = Math.sin(this.phase);
     const step = moving ? (ph > 0.35 ? 1 : ph < -0.35 ? -1 : 0) : 0;
     if (this.hasRender && this.drawRender(ctx, X, Y, alpha, back, moving, ph)) return;
-    const e = frameImage(this.spec, back ? 'back' : 'front', step);
-    if (!e.ready) return;
+    let e = frameImage(this.spec, back ? 'back' : 'front', step);
+    // a new look's art loads in the background: keep showing the last frame until it's ready
+    if (!e.ready) e = this.lastFrame;
+    else this.lastFrame = e;
+    if (!e || !e.ready) return;
     let lift = (r.position.y || 0) * PY;
     if (moving) lift += Math.abs(Math.cos(this.phase)) * 0.05;
     if (this.anim === 'cheer') lift += Math.abs(Math.sin(this.t * 7)) * 0.32;

@@ -14,6 +14,7 @@ import { listSlots } from '../game/state.js';
 import { statRelevance } from '../game/stats.js';
 import { Builder, EYES, HAIR, OUTFIT, SKIN } from '../world2d/build.js';
 import { BOTTOMS, HAIR_STYLES, PANTS_COLORS, SHOE_COLORS, SHOE_TYPES, TOPS } from '../world2d/looks.js';
+import { PY } from '../world2d/project.js';
 import * as THREE from '../world2d/three2d.js';
 import { sfx } from './audio.js';
 import { knowledgeRow } from './creator/title.js';
@@ -136,7 +137,7 @@ export function showCreator(engine, onDone, slot = null) {
   };
   refresh();
   engine.cinematic({ x: 0, z: 0 }, 3.3, { height: 1.2, spin: 0, angle: 0 }); // faces you; the player turns it
-  engine.cine.look.y = 0.72;
+  engine.cine.look.y = 0.72; // re-aimed at the kid's middle each frame below
   engine.cine.turnPlayer = true; // the turn buttons spin your kid (front / back)
   engine.setPreviewMode(true);
 
@@ -364,7 +365,7 @@ export function showCreator(engine, onDone, slot = null) {
   ov.appendChild(
     h(
       'div',
-      { class: 'screen' },
+      { class: 'screen creator-screen' },
       h(
         'div',
         { class: 'creator' },
@@ -549,16 +550,37 @@ export function showCreator(engine, onDone, slot = null) {
       ),
     ),
   );
+  // Keep the kid inside the preview box: every frame, center the camera on the box
+  // (it can move when the screen scrolls or resizes) and cap the zoom so the kid fits.
   const frame = () => {
-    if (!preview.isConnected) {
-      window.removeEventListener('resize', frame);
-      return;
-    }
+    if (!preview.isConnected) return;
+    requestAnimationFrame(frame);
+    if (!engine.cine) return;
     const r = preview.getBoundingClientRect();
-    if (r.width) engine.setViewCenter(r.left + r.width / 2);
+    if (!r.width || !r.height) return;
+    const ctrl = preview.querySelector('.preview-controls');
+    const free = Math.max(80, r.height - (ctrl ? ctrl.offsetHeight + 24 : 60)); // room above the turn buttons
+    const ch = engine.player ? engine.player.height : 2.2;
+    engine.cine.look.y = ch / 2; // aim at the kid's middle
+    engine.cine.maxPpm = Math.min((free * 0.88) / (ch * PY), (r.width * 0.92) / (ch * 0.62));
+    engine.setViewCenter(r.left + r.width / 2, r.top + 12 + free / 2);
   };
   requestAnimationFrame(frame);
-  window.addEventListener('resize', frame);
+  // The mouse wheel anywhere on the screen scrolls the creator form (side by side layout),
+  // instead of scrolling the whole screen out from under the preview.
+  const screen = ov.querySelector('.creator-screen');
+  const card = ov.querySelector('.creator .card');
+  screen.addEventListener(
+    'wheel',
+    (e) => {
+      if (card.contains(e.target) || e.ctrlKey) return;
+      if (getComputedStyle(ov.querySelector('.creator')).gridTemplateColumns.split(' ').length < 2) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? card.clientHeight : 1;
+      card.scrollTop += e.deltaY * unit;
+    },
+    { passive: false },
+  );
 }
 
 export { showcaseArena, showTitle, stopTitleBackdrop, titleBackdrop } from './creator/title.js';
