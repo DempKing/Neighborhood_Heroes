@@ -13,3 +13,21 @@ node art/blender/specs.mjs KID-001,KID-018 > /tmp/specs.json  # or "all"
 
 `prototype.png`: first test renders (7 roster kids, a back view, two teachers).
 Not used by the game yet.
+
+## Cartoon look (current proposal)
+
+`toon.py` turns any built scene into a cartoon: flat two-tone cel shading from a fixed,
+camera-relative light, plus ink outlines (inverted hull). Use it with `kid3d.py`:
+
+    KID_PROP=cartoon KID_TOON=1 KID_INK=0.007 python art/blender/kid3d.py specs.json out --views=front,back
+
+`KID_PROP=cartoon` gives taller, less chibi proportions (about 3 heads tall instead of 2.5).
+Sample sheet: `sample-cartoon.png`.
+
+## Realistic test (`human.py`)
+
+Builds kids on the MakeHuman base mesh with its CC0 age/ethnicity/weight targets and
+game-engine rig (from github.com/makehumancommunity/mpfb2, not vendored: clone it and set
+`MPFB_DATA=<clone>/src/mpfb/data`). Clothes are grown from the mesh's tights/skirt helpers and
+hair is real strand curves. Without skin, eye and hair texture assets it still looks
+mannequin-like, so it is only a comparison for now.

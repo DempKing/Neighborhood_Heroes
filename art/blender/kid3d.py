@@ -10,6 +10,7 @@ strands that wrap the skull, and fabric patterns are procedural materials.
 import bpy  # noqa: I001  (bpy first: it provides bmesh and mathutils)
 import json
 import math
+import os
 import random
 import sys
 from pathlib import Path
@@ -492,7 +493,7 @@ def build_hair(sp, H, rnd, hatted):
         return
 
     longish = style in LONG
-    cap(0.5, -0.35 if not longish else -0.7)
+    cap(0.78, -0.35 if not longish else -0.7)
     part = {'side part': 0.45, 'cowlick': 0.4, 'long straight': -0.35, 'long wavy': -0.35, 'bob': -0.35,
             'ponytail': 0.0, 'headband + ponytail': 0.0}.get(style, None)
     crown = (part if part is not None else 0.0, 1.38)
@@ -527,7 +528,18 @@ def build_hair(sp, H, rnd, hatted):
         th = -1.3 + k * 0.52
         lock(H, (crown[0], 1.45), (th, 0.9), R * 0.2, pick(k + 1), rnd, lift=0.035, bulge=0.04)
     if style in ('spiky', 'mohawk', 'faux hawk'):
-        k_ = 9 if style == 'spiky' else 5
+        if style == 'spiky':
+            for row, (ph0, n_, lean, ln) in enumerate(((0.85, 8, -0.35, 0.62), (1.25, 7, 0.05, 0.7), (0.55, 9, 0.55, 0.5))):
+                for i in range(n_):
+                    t = i / (n_ - 1) - 0.5
+                    th = t * (2.3 if row != 2 else 3.4) + (math.pi if row == 2 else 0)
+                    b0, nn = H.point(th, ph0 - abs(t) * 0.25, -0.01)
+                    up = Vector((0, 0, 1))
+                    d = (nn * 0.9 + up * 0.8 + Vector((0, lean * 0.6, 0))).normalized()
+                    tip = b0 + d * R * ln * rnd.uniform(0.85, 1.15)
+                    mid = b0.lerp(tip, 0.5) + Vector((0, 0, R * 0.04))
+                    strand([b0, mid, tip], [R * 0.24, R * 0.14, R * 0.012], pick(i + row))
+        k_ = 0 if style == 'spiky' else 5
         for i in range(k_):
             t = i / (k_ - 1) - 0.5
             spread = 1.5 if style == 'spiky' else 0.45
@@ -582,6 +594,11 @@ def build_hair(sp, H, rnd, hatted):
 
 
 # ------------------------------------------------------------------ body ---
+PROP = {'leg': 1.0, 'torso': 1.0, 'head': 1.0, 'arm': 1.0, 'tall': 1.0}
+if os.environ.get('KID_PROP') == 'cartoon':
+    PROP = {'leg': 1.42, 'torso': 1.18, 'head': 0.86, 'arm': 1.25, 'tall': 1.22}
+
+
 def build(sp, step=0):
     rnd = random.Random(sp.get('seed', 7))
     adult = sp.get('band') == 'adult'
@@ -601,19 +618,19 @@ def build(sp, step=0):
     S = 1.55 if adult else 1.0  # body scale (adults are taller, their heads relatively smaller)
     hs = 0.82 if adult else 1.0
     # ---- skeleton (kid units: ground at 0, ~1.0 tall)
-    leg_len = (0.22 if not adult else 0.6) * f
+    leg_len = (0.22 * PROP['leg'] if not adult else 0.6) * f
     ankle_z = 0.07 * S
     knee_z = ankle_z + leg_len * 0.5
     hip_z = ankle_z + leg_len
     pelvis_z = hip_z + 0.03 * S
-    torso = (0.2 if not adult else 0.44) * f
+    torso = (0.2 * PROP['torso'] if not adult else 0.44) * f
     chest_z = pelvis_z + torso * 0.72
     neck_z = pelvis_z + torso
     W = (0.128 if not adult else 0.15) * bw
     D = (0.095 if not adult else 0.1) * (1 + belly * 0.15)
     sh_x = W * 1.02
     lx = W * 0.5
-    head_r = (0.245 if not adult else 0.165) * hs
+    head_r = (0.245 * PROP['head'] if not adult else 0.165) * hs
     H = Head((0, -0.005, neck_z + head_r * 0.82), head_r * 1.03, head_r * 0.95, head_r)
     arm_r = 0.042 * (S ** 0.7) * (0.9 + 0.1 * bw)
     leg_r = 0.054 * (S ** 0.7) * (0.85 + 0.15 * bw)
@@ -621,8 +638,9 @@ def build(sp, step=0):
 
     def arm_pts(d):
         sh = Vector((d * sh_x, 0, chest_z + 0.01))
-        el = Vector((d * (sh_x + 0.045 * S), swing(d) * 0.5, chest_z - 0.11 * S))
-        wr = Vector((d * (sh_x + 0.075 * S), swing(d), chest_z - 0.215 * S))
+        A = S * (PROP['arm'] if not adult else 1.0)
+        el = Vector((d * (sh_x + 0.04 * A), swing(d) * 0.5, chest_z - 0.11 * A))
+        wr = Vector((d * (sh_x + 0.06 * A), swing(d), chest_z - 0.215 * A))
         return sh, el, wr
 
     def leg_pts(d):
@@ -680,7 +698,7 @@ def build(sp, step=0):
             Es.append((parent, i))
         return i
 
-    hem_z = pelvis_z - (0.05 if top not in ('labcoat',) else 0.25) * S
+    hem_z = pelvis_z - (0.075 if top not in ('labcoat',) else 0.25) * S
     s0 = adds((0, 0, hem_z), (W * 1.1 + pad * 1.3, D * 1.08 + pad * 1.3))
     s1 = adds((0, 0, pelvis_z + torso * 0.35), (W * (1.0 + belly * 0.12) + pad * 1.2, D * (1.05 + belly * 0.15) + pad * 1.2), s0)
     s2 = adds((0, 0, chest_z), (W * 1.02 + pad, D * 0.95 + pad), s1)
@@ -708,7 +726,7 @@ def build(sp, step=0):
         return i
 
     long_legs = bottom in ('jeans', 'track', 'slacks', 'leggings', 'overall') or (adult and bottom != 'skirt')
-    b0 = addb((0, 0, pelvis_z + torso * 0.3), (W * 1.0 + pad * 0.9, D * 1.0 + pad * 0.9))
+    b0 = addb((0, 0, pelvis_z + torso * 0.42), (W * 1.0 + pad * 0.9, D * 1.0 + pad * 0.9))
     b1 = addb((0, 0, pelvis_z - 0.01), (W * 1.02 + pad * 1.6, D * 0.98 + pad * 1.6), b0)
     if bottom == 'skirt':
         addb((0, 0, hip_z - 0.07 * S), (W * 1.45, D * 1.35), b1)
@@ -720,8 +738,8 @@ def build(sp, step=0):
                 l1 = addb(kn, (leg_r * 1.0 + pad * 1.6, leg_r * 1.0 + pad * 1.6), l0)
                 addb(an + Vector((0, 0, 0.012)), (leg_r * 0.95 + pad * 1.8, leg_r * 0.95 + pad * 1.8), l1)
             else:
-                short_t = 0.92 if bottom in ('shorts', 'cargo') else 1.05
-                addb(hp.lerp(kn, short_t), (leg_r * 1.22 + pad * 2.4, leg_r * 1.22 + pad * 2.4), l0)
+                short_t = (0.92 if bottom in ('shorts', 'cargo') else 1.05) * (0.85 if PROP['leg'] > 1 else 1.0)
+                addb(hp.lerp(kn, short_t), (leg_r * 1.15 + pad * 2.0, leg_r * 1.15 + pad * 2.0), l0)
     skin_mesh('bottoms', Vb, Eb, Rb, mbot, root=b0)
     # waistband line, pockets, stripes
     if bottom in ('track', 'bball'):
@@ -919,7 +937,7 @@ def setup_scene(sp, view, size, samples, turn, bg):
     nt.nodes['Background'].inputs[0].default_value = (0.82, 0.85, 0.9, 1)
     nt.nodes['Background'].inputs[1].default_value = 0.55
     adult = sp.get('band') == 'adult'
-    tall = 1.75 if adult else 1.12
+    tall = 1.75 if adult else 1.12 * PROP['tall']
     cd = bpy.data.cameras.new('cam')
     cd.type = 'ORTHO'
     cd.ortho_scale = tall * 1.06
@@ -963,6 +981,10 @@ def render_one(sp, path, view='front', step=0, size=600, samples=64, turn=0, bg=
     _M.clear()
     build(sp, step)
     setup_scene(sp, view, size, samples, turn, bg)
+    if os.environ.get('KID_TOON'):
+        sys.path.insert(0, str(Path(__file__).parent))
+        import toon
+        toon.toonify(math.radians(turn) + (0 if view == 'front' else math.pi), line=float(os.environ.get('KID_INK', 0.006)))
     sc = bpy.context.scene
     sc.render.filepath = str(path)
     sc.render.image_settings.file_format = 'PNG'
