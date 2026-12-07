@@ -20,9 +20,15 @@ import { kidStats, letter, LETTERS } from '../src/game/stats.js';
 import { dayInfo, formatTime } from '../src/game/time.js';
 import { opts } from './helpers.mjs';
 
-test('roster data: 216 unique kids, 17-tier grade scale', () => {
-  assert.equal(KIDS.length, 216);
-  assert.equal(new Set(KIDS.map((k) => `${k.first_name} ${k.last_name}`)).size, 216);
+test('roster data: 68 unique kids, all starting in 3rd grade, 17-tier grade scale', () => {
+  assert.equal(KIDS.length, 68);
+  assert.equal(new Set(KIDS.map((k) => `${k.first_name} ${k.last_name}`)).size, 68);
+  assert.ok(KIDS.every((k) => k.grade_at_start === 3));
+  const ids = new Set(KIDS.map((k) => k.id));
+  assert.ok(
+    KIDS.every((k) => k.siblings.every((id) => ids.has(id))),
+    'siblings point at kids on the roster',
+  );
   assert.equal(LETTERS.length, 17);
   assert.equal(letter(99), 'A++');
   assert.equal(letter(0), 'F--');

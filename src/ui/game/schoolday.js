@@ -48,6 +48,23 @@ export function checkHangouts(game) {
     ],
   });
 }
+/**
+ * Seats you in your class if the bell rang while you were somewhere else at
+ * school. Waits until you're free (not mid-conversation or in a popup).
+ */
+export function autoSeat(game) {
+  const s = game.state;
+  const p = game.period;
+  if (!game.autoSeat) return;
+  if (!p || p.attended || s.loc !== 'school' || p.block.kind !== 'class') {
+    game.autoSeat = false;
+    return;
+  }
+  if (game.mode !== 'free' || game.talking || modalOpen()) return;
+  game.autoSeat = false;
+  toast(`🔔 The bell rang! You hurry into ${p.subject} with ${p.teacher}.`);
+  game.attend(false);
+}
 /** A school bell: start or end a period, recess or lunch. */
 export function onBell(game, block) {
   const s = game.state;
@@ -70,7 +87,11 @@ export function onBell(game, block) {
       late: false,
     };
     if (s.loc === 'school' && game.inZone(c.room)) game.attend(false);
-    else
+    else if (s.loc === 'school') {
+      // Time's up: you're walked to your classroom and seated (not counted as late).
+      game.autoSeat = true;
+      autoSeat(game);
+    } else
       toast(
         `🔔 ${c.subject} is starting! Get to ${c.teacher}'s room (Room ${roomNumber(c.grade, c.subject)}).`,
         s.loc === 'school' ? '' : 'bad',

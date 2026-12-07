@@ -16,15 +16,17 @@ const nameOf = (table, val) => Object.keys(table).find((k) => table[k] === val) 
 const COLOR = { sky: 'sky blue', brownc: 'brown', charcoal: 'charcoal black', denim: 'denim blue', lime: 'lime green' };
 const col = (c) => { const n = nameOf(CLOTH, c); return COLOR[n] || n; };
 
-export const STYLE = 'Polished stylized 3D character render, like a modern animated family film: soft clay-like shading, smooth rounded '
-  + 'shapes, chunky readable details, clean matte materials, soft studio lighting and gentle shadows. Show the SAME character twice side '
-  + 'by side: front view (slightly turned, about 15 degrees) and back view. Full body, head to shoes, relaxed A-pose (arms slightly away '
-  + 'from the body, palms in), standing straight, feet a little apart. Plain light-gray background, no props on the ground, no text, '
-  + 'no logos, no watermark. Keep the exact outfit, colors, hairstyle and proportions of the attached reference sheet; do not add or '
-  + 'remove clothing or accessories. Big expressive eyes, small nose, friendly cartoon face, no black outlines.';
+export const STYLE = 'Cute chibi 3D toy-figure render, like a premium vinyl collectible or a modern animated film for young kids: '
+  + 'a very big round head (about 40% of total height) on a short, chunky body, short thick arms and legs, rounded mitten-like hands. '
+  + 'Huge glossy dark-brown eyes with big white highlights, thick soft eyebrows, rosy blushed cheeks, a small rounded nose, small rounded ears, a sweet closed or slightly open smile. '
+  + 'Hair sculpted into big chunky glossy clumps with soft highlights. Clothes simple and bright with soft fabric folds; '
+  + 'chunky oversized sneakers with thick white soles. Soft clay-like matte shading, soft studio lighting, gentle contact shadow, no black outlines. '
+  + 'Show the SAME character twice side by side: front view (slightly turned, about 15 degrees) and back view. Full body, head to shoes, '
+  + 'relaxed standing pose with arms slightly away from the body, feet a little apart. Plain light-gray background, no props, '
+  + 'no text, no brand logos, no watermark. Keep the exact outfit, colors, hairstyle and accessories described; do not add or remove any.';
 
 const AGE = (g) => `${g + 5}-year-old`;
-const HEADS = { g34: '4.5 heads tall (big head, short limbs)', g56: '5 heads tall', g78: '5.5 heads tall (longer legs, more teen-like)', adult: '6.2 heads tall, adult cartoon proportions' };
+const HEADS = { g34: 'about 2.5 heads tall (chibi: huge head, short chunky limbs)', g56: 'about 2.8 heads tall (chibi, slightly longer legs)', g78: 'about 3.2 heads tall (chibi, a bit more teen-like)', adult: 'about 3.6 heads tall (chibi grown-up: big head, taller body than the kids)' };
 const BROW = { soft: 'relaxed eyebrows', high: 'raised, cheerful eyebrows', level: 'calm, level eyebrows', cocked: 'one eyebrow raised', angry: 'scowling eyebrows', worried: 'worried eyebrows', sly: 'sly, half-lidded eyes' };
 const MOUTH = { smile: 'a gentle smile', grin: 'a big open grin', open: 'an open happy mouth', smirk: 'a lopsided smirk', small: 'a small closed smile', flat: 'a flat, unimpressed mouth', frown: 'a frown', half: 'a soft half-smile' };
 const PATTERN = { stripes: 'with horizontal white stripes', plaid: 'in a plaid pattern', camo: 'in a camo pattern', dots: 'with white polka dots', tiedye: 'in a tie-dye pattern' };

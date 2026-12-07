@@ -23,13 +23,64 @@ export function maybeOpenSignup(game, after) {
   return true;
 }
 
+/**
+ * The season is over (and the school year isn't): end the school year (everyone
+ * moves up a grade) or play another sport this year?
+ */
+function seasonOverChoice(game, n, after) {
+  const s = game.state;
+  const played = sportsThisYear(s, n.year).map((x) => SPORTS[x].name);
+  modal({
+    title: '🏁 The season is over!',
+    body: h(
+      'div',
+      { class: 'signup' },
+      h('p', {}, `What's next for ${s.team.name}?`),
+      h(
+        'p',
+        {},
+        h('b', {}, '🏅 Play another sport this year: '),
+        `sign up for the ${n.name} season in a sport you haven't played yet${played.length ? ` (you've played ${played.join(', ')})` : ''}. Same grade, same classmates.`,
+      ),
+      h(
+        'p',
+        {},
+        h('b', {}, '🎓 End the school year: '),
+        'skip ahead to next fall. You and every kid move up a grade, and you pick a sport for the new year. (Classes and quizzes along the way are taken for you.)',
+      ),
+    ),
+    wide: true,
+    dismissable: false,
+    buttons: [
+      {
+        label: '🏅 Play another sport',
+        cls: 'green',
+        onClick: () => setTimeout(() => openSignup(game, after, { pickSport: true }), 30),
+      },
+      { label: '🎓 End the school year', cls: 'red', onClick: () => game.skipToNextYear(after) },
+      {
+        label: 'Decide later',
+        cls: 'white',
+        onClick: () => {
+          toast('You can decide from the Team app on your phone.');
+          if (after) after();
+        },
+      },
+    ],
+  });
+}
+
 /** Season sign-ups: pick a sport. */
-export function openSignup(game, after) {
+export function openSignup(game, after, opts = {}) {
   const s = game.state;
   const n = signupOpen(s);
   if (!n) {
     toast("Sign-ups aren't open right now.", 'bad');
     if (after) after();
+    return;
+  }
+  if (!n.now && !n.newYear && !n.picked && !opts.pickSport && n.options.length) {
+    seasonOverChoice(game, n, after);
     return;
   }
   let pick = n.picked ? n.picked.sport : n.options.includes(s.team.sport) ? s.team.sport : n.options[0];
@@ -135,7 +186,7 @@ export function openSignup(game, after) {
       },
     },
     {
-      label: n.newYear ? 'Skip summer' : 'Skip to next school year',
+      label: n.newYear ? 'Skip summer' : '🎓 End the school year',
       cls: 'red',
       onClick: () => {
         game.skipToNextYear(after);

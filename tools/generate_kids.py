@@ -474,6 +474,12 @@ def main():
     names = {(k["first_name"], k["last_name"]) for k in kids}
     assert len(names) == KID_COUNT, "full names must be unique"
 
+    # The game's roster is one class: only the 3rd graders are kept (they move up a grade together each year).
+    kids = [k for k in kids if k["grade_at_start"] == 3]
+    keep = {k["id"] for k in kids}
+    for k in kids:
+        k["siblings"] = [s for s in k["siblings"] if s in keep]
+
     meta = {
         "seed": SEED,
         "count": len(kids),

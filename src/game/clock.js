@@ -100,7 +100,12 @@ export function skipToNextGame(state) {
 function skipDay(state) {
   const msgs = [];
   const info = dayInfo(state.time.day);
-  if (info.isSchoolDay && info.dow === 4 && state.school.lastQuizDay !== state.time.day) {
+  if (
+    info.isSchoolDay &&
+    info.dow === 4 &&
+    !state.school.quizzesOff &&
+    state.school.lastQuizDay !== state.time.day
+  ) {
     const prep = SUBJECTS.reduce((a, sub) => a + (state.school.prep[sub] || 0), 0);
     const r = seeded(state.seed, 'skipquiz', state.time.day)();
     const pct = Math.round(clamp(gradeAverage(state) + prep * 1.5 - 4 + (r - 0.5) * 16, 35, 100));

@@ -246,3 +246,22 @@ test('sim events carry enough detail to act out every play', () => {
     }
   }
 });
+
+test('old saves forget kids who left the roster', () => {
+  const s = newGame(opts());
+  const old = JSON.parse(serialize(s));
+  const kid = KIDS[0].id;
+  old.kids['KID-999'] = { f: 50, met: true, known: [], rev: {}, team: null, train: {} };
+  old.team.roster = ['PLAYER', kid, 'KID-999'];
+  old.team.invites = ['KID-999'];
+  old.team.lineupLocks = { 0: 'KID-999', 1: kid };
+  old.hangouts = [{ id: 'KID-999', day: 1, at: 900 }];
+  old.tasks = [{ id: 'favor-KID-999', kidId: 'KID-999', kind: 'favor' }];
+  const s2 = deserialize(JSON.stringify(old));
+  assert.equal(s2.kids['KID-999'], undefined);
+  assert.deepEqual(s2.team.roster, ['PLAYER', kid]);
+  assert.deepEqual(s2.team.invites, []);
+  assert.deepEqual(s2.team.lineupLocks, { 1: kid });
+  assert.equal(s2.hangouts.length, 0);
+  assert.equal(s2.tasks.length, 0);
+});

@@ -62,6 +62,27 @@ export function settingsTab(game, root, redraw, close) {
       ),
     ),
   );
+  // School quizzes (Friday quiz + pop quizzes) can be switched off per save.
+  const quizzes = h(
+    'div',
+    { class: 'chips' },
+    ...[
+      [false, 'On'],
+      [true, 'Off'],
+    ].map(([off, l]) =>
+      h(
+        'div',
+        {
+          class: `chip ${!!s.school.quizzesOff === off ? 'sel' : ''}`,
+          onclick: () => {
+            s.school.quizzesOff = off;
+            redraw();
+          },
+        },
+        l,
+      ),
+    ),
+  );
   const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: getVolume() });
   vol.addEventListener('input', () => {
     setVolume(+vol.value);
@@ -78,6 +99,17 @@ export function settingsTab(game, root, redraw, close) {
         { class: 'box' },
         h('h3', {}, 'Game'),
         h('div', { class: 'field-row' }, h('label', {}, 'Clock speed'), speed),
+        h(
+          'div',
+          { class: 'field-row' },
+          h('label', {}, 'School quizzes'),
+          quizzes,
+          h(
+            'div',
+            { class: 'muted', style: { marginTop: '6px' } },
+            'Off: no Friday quizzes or pop quizzes. Your grades hold steady (skipping class still counts against you).',
+          ),
+        ),
         h('div', { class: 'field-row' }, h('label', {}, 'Sound effects'), vol),
         h('div', { class: 'field-row' }, h('label', {}, 'Music'), mus),
         h(

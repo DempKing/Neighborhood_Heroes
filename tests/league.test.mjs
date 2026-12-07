@@ -131,7 +131,7 @@ test("the player's created look renders in the character bible style for every o
 });
 test('leagues: one league per grade, rosters are grade-based', async () => {
   const { ensureSeason, rosterOf } = await import('../src/game/league.js');
-  const { playerBand, eligibility } = await import('../src/game/team.js');
+  const { playerBand } = await import('../src/game/team.js');
   const s = newGame(opts());
   s.time.day = 1;
   ensureSeason(s);
@@ -140,8 +140,10 @@ test('leagues: one league per grade, rosters are grade-based', async () => {
   for (const t of s.league.teams)
     for (const id of rosterOf(s, t.name))
       assert.equal(kidGrade(s, id), 3, `${t.name} has a grade-${kidGrade(s, id)} kid`);
-  const older = KIDS.find((k) => k.grade_at_start === 4);
-  assert.equal(eligibility(s, older.id).ok, false);
+  // Next school year everyone moves up together: the whole class is in the Grade 4 League.
+  s.time.day += 364;
+  assert.equal(playerBand(s).name, 'Grade 4 League');
+  assert.ok(KIDS.every((k) => kidGrade(s, k.id) === 4));
 });
 test('league stats: goals/assists/saves recorded, team OVR, MVP awarded at season end', async () => {
   const { ensureSeason, simOtherGames, teamOverall, endSeason, LAST_REGULAR_WEEK } = await import(
@@ -354,4 +356,21 @@ test('knowledge: a new run inherits everything a past save knew about the kids',
   const third = newGame(opts('soccer'));
   K.applyKnowledge(third, fresh);
   assert.ok(K.knowsName(third.kids[a]) && third.kids[a].knowTraits === 2);
+});
+test('quizzes switched off: skipping the school year takes no Friday quizzes', async () => {
+  const { skipToNextYear } = await import('../src/game/clock.js');
+  const s = newGame(opts());
+  s.school.quizzesOff = true;
+  const before = [...s.school.scores];
+  const r = skipToNextYear(s);
+  assert.ok(r.ok);
+  assert.ok(!r.msgs[0].includes('Friday quizzes'));
+  assert.ok(
+    s.school.scores.every((x) => before.includes(x) || x === 55),
+    'no quiz scores were added',
+  );
+  assert.ok(
+    KIDS.every((k) => kidGrade(s, k.id) === 4),
+    'every kid moved up a grade',
+  );
 });

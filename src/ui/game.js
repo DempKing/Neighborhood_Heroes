@@ -27,7 +27,14 @@ import { sfx } from './audio.js';
 import { enterClass, exitClass, resumeClass } from './classroom.js';
 import { $, ask, clear, closeTopModal, h, modal, modalOpen, toast } from './dom.js';
 import { addAdults, addPickups, buildLocation, showArrival, specFor, tagFor } from './game/locations.js';
-import { checkHangouts, ensurePeriod, monitorPatrol, onBell, onDismissal } from './game/schoolday.js';
+import {
+  autoSeat,
+  checkHangouts,
+  ensurePeriod,
+  monitorPatrol,
+  onBell,
+  onDismissal,
+} from './game/schoolday.js';
 import { Hud } from './hud.js';
 import { openMap, travelMinutes } from './mapview.js';
 import { startCrestCup, startMatchFlow } from './match.js';
@@ -438,6 +445,7 @@ export class Game {
       }
     }
     ensurePeriod(this);
+    autoSeat(this);
     const p = this.period;
     if (!p || s.loc !== 'school' || this.mode !== 'free') return;
     if (p.attended) {
@@ -545,10 +553,10 @@ export class Game {
   skipToNextYear(after) {
     const s = this.state;
     ask(
-      '⏭️ Skip to next school year?',
-      "You'll sit out the rest of this school year's sports seasons and jump to the first day of next school year (and the next grade). You go to every class on the way and Friday quizzes still count. Your team won't play until you sign up again.",
+      '🎓 End the school year?',
+      `You'll sit out the rest of this school year's sports seasons and jump to the first day of next school year. You and every kid move up a grade. You go to every class on the way${s.school.quizzesOff ? '' : ' and Friday quizzes still count'}. Your team won't play until you sign up again.`,
       [
-        { label: 'Skip the year', value: true, cls: 'red' },
+        { label: 'End the school year', value: true, cls: 'red' },
         { label: 'Never mind', value: false, cls: 'white' },
       ],
     ).then((go) => {

@@ -92,8 +92,6 @@ test('invites respect friendship and league eligibility', () => {
   assert.equal(inviteCheck(s, easy.id).ok, false);
   s.kids[easy.id].f = 80;
   assert.ok(invite(s, easy.id).ok);
-  const sixth = KIDS.find((k) => k.grade_at_start === 6);
-  assert.equal(inviteCheck(s, sixth.id).code, 'old');
 });
 test('tryout drill reveals stats as a range without laser gates', () => {
   const s = newGame(opts());

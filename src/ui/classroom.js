@@ -39,8 +39,10 @@ export function enterClass(game, period) {
   seatPlayer(game);
   const info = dayInfo(s.time.day);
   const rng = seeded(s.seed, 'class', s.time.day, period.block.start);
-  // Quizzes: weekly on Friday period 1, pop quizzes sometimes.
-  if (info.dow === 4 && period.block.period === 1 && s.school.lastQuizDay !== s.time.day)
+  // Quizzes: weekly on Friday period 1, pop quizzes sometimes (unless switched off in Settings).
+  if (s.school.quizzesOff) {
+    /* quizzes are off */
+  } else if (info.dow === 4 && period.block.period === 1 && s.school.lastQuizDay !== s.time.day)
     runQuiz(game, SUBJECTS, 8, 'Friday Weekly Quiz');
   else if (rng() < 0.12 && s.school.popQuizDay !== s.time.day) {
     s.school.popQuizDay = s.time.day;

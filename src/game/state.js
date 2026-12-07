@@ -237,6 +237,25 @@ export function serialize(state) {
   return JSON.stringify(state);
 }
 
+/**
+ * The roster is 3rd graders only now: saves from the bigger roster forget the
+ * kids who left (team, invites, lineup, plans and errands that named them).
+ */
+function dropRetiredKids(s) {
+  const ok = (id) => id === 'PLAYER' || KID_BY_ID.has(id);
+  for (const id of Object.keys(s.kids)) if (!KID_BY_ID.has(id)) delete s.kids[id];
+  const t = s.team;
+  t.roster = (t.roster || ['PLAYER']).filter(ok);
+  t.invites = (t.invites || []).filter(ok);
+  if (t.promised) t.promised = t.promised.filter(ok);
+  for (const [i, id] of Object.entries(t.lineupLocks || {})) if (!ok(id)) delete t.lineupLocks[i];
+  for (const p of t.pastTeams || []) if (p.roster) p.roster = p.roster.filter(ok);
+  s.hangouts = (s.hangouts || []).filter((x) => ok(x.id));
+  s.tasks = (s.tasks || []).filter((x) => !x.kidId || ok(x.kidId));
+  const o = s.scandal && s.scandal.offer;
+  if (o && (!ok(o.ringer) || !ok(o.fixer))) s.scandal.offer = null;
+}
+
 /** Reads a save from text, upgrading old saves. */
 export function deserialize(text) {
   const s = JSON.parse(text);
@@ -252,6 +271,7 @@ export function deserialize(text) {
   }
   if (!s.team.gear) s.team.gear = Object.fromEntries(GEAR_IDS.map((g) => [g, 0]));
   for (const u of UPGRADE_IDS) if (s.team.upgrades[u] == null) s.team.upgrades[u] = 0; // new upgrade lines (merch)
+  dropRetiredKids(s);
   return s;
 }
 
