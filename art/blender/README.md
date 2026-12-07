@@ -31,3 +31,20 @@ game-engine rig (from github.com/makehumancommunity/mpfb2, not vendored: clone i
 `MPFB_DATA=<clone>/src/mpfb/data`). Clothes are grown from the mesh's tights/skirt helpers and
 hair is real strand curves. Without skin, eye and hair texture assets it still looks
 mannequin-like, so it is only a comparison for now.
+
+## KayKit-based characters (current proposal)
+
+`kaykit_kids.py` builds roster characters from Kay Lousberg's CC0 KayKit characters instead of
+modelling them. All KayKit characters share one skeleton, so a head (hair), body, arms, legs and
+accessories (glasses, backpack, cape, bucket hat) from different characters are mixed per spec, and
+every part is moved into one per-character texture whose swatches are recolored from the spec
+(skin, hair, shirt, pants, shoes...). Rigged, with KayKit's animations; exports `.glb` with `--glb`.
+
+Assets are not vendored yet. They come from public GitHub mirrors:
+`github.com/KayKit-Game-Assets` (official) and `github.com/GeorgeQLe/assets-kaykit-3d-characters`
+(the full collection, incl. the monthly characters). License: CC0, credit optional
+("Kay Lousberg, www.kaylousberg.com").
+
+    KAYKIT=<collection clone>/assets/kaykit python art/blender/kaykit_kids.py specs.json out --ids=KID-001,ADULT-Mom --glb
+
+Sample sheet: `sample-kaykit.png`.
