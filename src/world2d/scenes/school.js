@@ -3,6 +3,7 @@ import { CORE_SUBJECTS, SUBJECT_TEACHERS } from '../../data/world.js';
 import { TORUS } from '../build.js';
 import { makeArea } from '../buildings.js';
 import * as P from '../props.js';
+import { busArt } from '../pixel/props.js';
 import * as THREE from '../three2d.js';
 import { act, base, finish, ground, sidewalk, zone } from './common.js';
 import { classroom, LOCKER_BLUE, SLOT, slotX } from './school/classroom.js';
@@ -371,14 +372,9 @@ export function buildSchool(opts) {
   b.box(0.7, 0.55, 0.035, '#1d3557', -83.55, 8.03, -6, { mat: 'fabric' });
   for (let k = 0; k < 4; k++) P.tree(b, -108 + k * 7, 18, 1.1, k % 3);
   for (let k = 0; k < 4; k++) P.tree(b, -60 + k * 30, 18, 1.0, (k + 1) % 4);
-  b.rbox(2.6, 2.6, 9, '#ffbe0b', -98, 0, -10, { mat: 'shoe', collide: true });
-  b.rbox(2.62, 0.9, 7, '#2b2d42', -98, 1.5, -10.3, { mat: 'glass' });
-  for (const sd of [-3, 3])
-    for (const sx of [-1.2, 1.2])
-      b.cyl(0.42, 0.42, 0.35, '#1a1a1a', -98 + sx, 0.42, -10 + sd, {
-        rot: [0, 0, Math.PI / 2],
-        mat: 'rubber',
-      });
+  // the school bus (hand-drawn pixel art), parked nose toward the street
+  b.paint('art', -98, -5.5, 1, { art: busArt(), w: 2.8, h: 2.7, d: 9 });
+  sc.colliders.push({ minX: -99.3, maxX: -96.7, minZ: -14.5, maxZ: -5.5 });
   act(sc, 'exit', -100, 6, 'Leave school (Town Map)', {}, 2.6);
   sc.spawn = { x: -91, z: 0, rot: Math.PI / 2 };
   sc.grass.push(

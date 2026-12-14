@@ -1,6 +1,7 @@
 // Pixel-art street props: lamps, mailboxes, benches, picket fences and parked
 // cars. Same rules as the rest of the pixel art: one light from the top-left,
 // hue-shifted ramps, crisp clusters, colored outlines, ART_PPM px per meter.
+import { drawText, textWidth } from './font.js';
 import { ART_PPM, DIGITS, Pix, mixRgb, ramp } from './pix.js';
 
 const U = ART_PPM;
@@ -347,5 +348,133 @@ export function bedArt(blanket = '#e63946', w = 1.5, len = 2.5, headNear = false
     if (headNear) headboard(G + 1);
     P.outline();
     return { img: P.canvas(), ax: x0 + Math.round(W / 2), ay: G + 1 - Math.round(depth / 2) };
+  });
+}
+
+/**
+ * A school bus seen from the front and above: a long yellow roof with hatches,
+ * then its front with the SCHOOL BUS board, windshield, lights and bumper.
+ * w, len, h in meters. Anchor: the middle of the front, at the ground.
+ */
+export function busArt(w = 2.6, len = 9, h = 2.6) {
+  return cached(`bus|${w}|${len}|${h}`, () => {
+    const W = Math.round(w * U);
+    const depth = Math.round(len * D);
+    const fh = Math.round(h * V);
+    const P = new Pix(W + 4, depth + fh + 4);
+    const G = P.h - 1;
+    const x0 = 2;
+    const y = ramp('#ffbe0b');
+    const black = ramp('#2b2d42');
+    const top = G - fh - depth;
+    // roof: lit left edge, shaded right, hatches and a pale center stripe
+    for (let r = top; r < G - fh; r++)
+      for (let x = x0; x < x0 + W; x++) {
+        let c = x < x0 + 2 ? y.hl : x >= x0 + W - 3 ? y.sh : y.b;
+        if (x > x0 + W * 0.3 && x < x0 + W * 0.7) c = mixRgb(c, '#ffffff', 0.18);
+        if ((r - top) % 24 === 0) c = y.sh; // roof ribs
+        P.px(x, r, c);
+      }
+    for (const k of [0.3, 0.68]) {
+      const hy = top + Math.round(depth * k);
+      P.rect(x0 + Math.round(W / 2) - 6, hy, 12, 9, '#c9ccd2');
+      P.rect(x0 + Math.round(W / 2) - 6, hy, 12, 1, '#eef0f3');
+      P.rect(x0 + Math.round(W / 2) - 6, hy + 8, 12, 1, '#8d939c');
+    }
+    // front face
+    const fy = G - fh;
+    P.rect(x0, fy, W, fh, y.b);
+    P.rect(x0, fy, 2, fh, y.hl);
+    P.rect(x0 + W - 3, fy, 3, fh, y.sh);
+    // the SCHOOL BUS board with red and amber lights on its corners
+    P.rect(x0 + 6, fy + 1, W - 12, 8, '#ffd23f');
+    drawBusText(P, x0 + Math.round(W / 2), fy + 3);
+    for (const sx of [x0 + 1, x0 + W - 5]) {
+      P.rect(sx, fy + 2, 4, 3, '#e63946');
+      P.rect(sx, fy + 6, 4, 3, '#ff9f1c');
+    }
+    // windshield: two panes with a center post and glints
+    const wy = fy + 11;
+    const wh = Math.round(fh * 0.33);
+    P.rect(x0 + 3, wy, W - 6, wh, GLASS.sh);
+    P.rect(x0 + 3, wy, W - 6, 2, GLASS.dk);
+    P.rect(x0 + Math.round(W / 2) - 1, wy, 2, wh, black.b);
+    for (const gx of [x0 + 8, x0 + Math.round(W / 2) + 6]) {
+      P.px(gx, wy + 4, GLASS.hl);
+      P.px(gx + 1, wy + 3, GLASS.hl);
+      P.px(gx + 3, wy + 4, GLASS.hl);
+    }
+    // black stripes, grille, headlights, bumper
+    P.rect(x0, wy + wh + 3, W, 2, black.b);
+    const gy = G - Math.round(fh * 0.38);
+    P.rect(x0 + Math.round(W / 2) - 8, gy, 16, 10, black.b);
+    for (let i = 0; i < 4; i++) P.rect(x0 + Math.round(W / 2) - 7, gy + 1 + i * 2, 14, 1, black.hl);
+    for (const sx of [x0 + 4, x0 + W - 10]) {
+      P.rect(sx, gy + 2, 6, 5, '#fff3c4');
+      P.px(sx + 1, gy + 3, '#ffffff');
+    }
+    P.rect(x0 - 1, G - 6, W + 2, 4, black.b);
+    P.rect(x0 - 1, G - 6, W + 2, 1, black.hl);
+    for (const sx of [x0 + 2, x0 + W - 8]) P.rect(sx, G - 2, 6, 3, '#1a1a1a');
+    P.outline();
+    return { img: P.canvas(), ax: x0 + Math.round(W / 2), ay: P.h };
+  });
+}
+// "SCHOOL BUS" in the pixel font, centered on cx
+function drawBusText(P, cx, y) {
+  const t = 'SCHOOL BUS';
+  drawText(P, t, cx - Math.round(textWidth(t) / 2), y, '#2b2d42');
+}
+
+/**
+ * A student desk with its chair beside it (seen from the side and above): the
+ * desk on the left with a notebook and pencil, the chair on the right facing it.
+ * Anchor: the desk's center, at the ground.
+ */
+export function deskArt(chair = '#2f6fb5', book = '#e63946') {
+  return cached(`desk|${chair}|${book}`, () => {
+    const P = new Pix(40, 40);
+    const G = P.h - 4;
+    const wood = ramp('#d9b48a');
+    const metal = ramp('#8b939c');
+    const ch = ramp(chair);
+    const bk = ramp(book);
+    const dx0 = 6; // desk left
+    const dw = 14; // 0.58m across
+    const topH = 13; // 0.82m deep, seen from above
+    const legH = Math.round(0.69 * V);
+    const ty = G - legH; // desk top's near edge
+    // legs (back pair first, lighter), then the book box under the top
+    for (const lx of [dx0 + 1, dx0 + dw - 2]) {
+      P.rect(lx, ty - topH + 2, 1, legH + topH - 6, metal.sh);
+      P.rect(lx, ty, 1, legH + 1, metal.b);
+    }
+    P.rect(dx0 + 1, ty + 1, dw - 2, 4, ramp('#6f7882').b);
+    P.rect(dx0 + 1, ty + 5, dw - 2, 1, ramp('#6f7882').sh);
+    // top: wood seen from above with a lit far edge and a metal lip
+    P.rect(dx0, ty - topH, dw, topH, wood.b);
+    P.rect(dx0, ty - topH, dw, 1, wood.hl);
+    P.rect(dx0, ty - topH, 1, topH, wood.hl);
+    P.rect(dx0, ty, dw, 2, metal.b);
+    P.rect(dx0, ty + 1, dw, 1, metal.sh);
+    // a notebook and a pencil
+    P.rect(dx0 + 2, ty - topH + 3, 6, 7, bk.b);
+    P.rect(dx0 + 2, ty - topH + 3, 6, 1, bk.hl);
+    P.rect(dx0 + 7, ty - topH + 3, 1, 7, bk.sh);
+    P.rect(dx0 + 3, ty - topH + 5, 4, 1, mixRgb(bk.b, '#ffffff', 0.5));
+    P.rect(dx0 + 10, ty - topH + 4, 1, 5, '#ffd23f');
+    P.px(dx0 + 10, ty - topH + 9, '#2b1d16');
+    // chair: seat (from above), backrest on the right, tube legs
+    const cx0 = dx0 + dw + 3;
+    const seatY = G - Math.round(0.42 * V);
+    for (const lx of [cx0 + 1, cx0 + 8]) P.rect(lx, seatY, 1, G - seatY + 1, metal.b);
+    P.rect(cx0, seatY - 8, 10, 8, ch.b);
+    P.rect(cx0, seatY - 8, 10, 1, ch.hl);
+    P.rect(cx0, seatY, 10, 2, ch.sh);
+    P.rect(cx0 + 9, seatY - 8 - Math.round(0.34 * V), 3, Math.round(0.34 * V) + 10, ch.b);
+    P.rect(cx0 + 9, seatY - 8 - Math.round(0.34 * V), 1, Math.round(0.34 * V) + 10, ch.hl);
+    P.rect(cx0 + 11, seatY - 8 - Math.round(0.34 * V), 1, Math.round(0.34 * V) + 10, ch.sh);
+    P.outline();
+    return { img: P.canvas(), ax: dx0 + Math.round(dw / 2), ay: G + 1 - Math.round(topH / 2) };
   });
 }

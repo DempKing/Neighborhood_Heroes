@@ -351,6 +351,20 @@ export function houseFacade(o) {
         number: true,
       },
     );
+    // a little shingled hood over the door (craftsman and farm houses have a full porch roof instead)
+    if (o.roof && o.style !== 'craftsman' && o.style !== 'farm') {
+      const rf = ramp(o.roof);
+      const cx = xOf(o.doorDX);
+      const hw = Math.round(0.8 * U);
+      const y1 = yOf(0.35) - Math.round(2.15 * V) - 4;
+      for (let i = 0; i < 6; i++) {
+        const half = hw - (5 - i);
+        const c = i === 0 ? rf.hl : i === 5 ? rf.dk : i % 2 ? rf.b : rf.sh;
+        P.rect(cx - half, y1 - 5 + i, half * 2, 1, c);
+      }
+      P.rect(cx - hw + 1, y1 + 1, hw * 2 - 2, 2, [40, 30, 60], 70);
+      for (const sd of [-1, 1]) P.rect(cx + sd * (hw - 3) - (sd > 0 ? 1 : 0), y1 + 1, 2, 3, t.b); // brackets
+    }
     P.outline();
     return { img: P.canvas(), ax: Math.round(W / 2), ay: Ht };
   });
@@ -484,6 +498,19 @@ export function apartmentFacade(o) {
     }
     P.outline();
     return { img: P.canvas(), ax: Math.round(W / 2), ay: Ht };
+  });
+}
+
+/** One framed window (for long walls like the school's), anchored at the bottom of the glass. */
+export function windowPanel(w, h, trim = '#ffffff', seed = 0) {
+  return cached(`win|${w}|${h}|${trim}|${seed % 5}`, () => {
+    const gw = Math.round(w * U) - 4;
+    const gh = Math.round(h * V) - 4;
+    const P = new Pix(gw + 8, gh + 8);
+    const curtain = ['#f4e6c8', null, '#d6f0e0', null, '#fff1b8'][seed % 5];
+    windowArt(P, 4 + gw / 2, 3, gw, gh, trim, { curtain });
+    P.outline();
+    return { img: P.canvas(), ax: Math.round(4 + gw / 2), ay: 3 + gh };
   });
 }
 

@@ -151,29 +151,81 @@ export function render(engine) {
     });
   }
   sprites.sort((a, b) => a.z - b.z);
+  // Things standing in front of characters are drawn again over them. All of those
+  // redraws go through one painter's pass in the world's static order, with each
+  // character slotted in just before the first thing that stands in front of it,
+  // so two overlapping redraws (a tree and a porch roof) keep their own order.
+  const occOf = new Map();
+  const all = new Set();
+  let player = null;
+  let covers = null;
   for (const s of sprites) {
-    s.draw(1);
-    // redraw whatever stands in front of engine sprite
     const occ = occluders(engine, s);
-    if (!occ.length) continue;
-    const see = s.isPlayer;
-    // which occluders really cover you (chest or head), not just touch your box?
-    const covers = see ? new Set(occ.filter((it) => coversItem(engine, engine._live(it), s))) : null;
-    if (see) fadeGroups(engine, covers);
-    for (const it of occ) {
-      const d = engine._live(it);
-      if (!d) continue;
-      const faded = it.grp && engine.faded.has(it.grp);
-      drawItem(ctx, d, px, faded ? 0.32 : see && covers.has(it) ? 0.3 : 1);
-    }
-    if (see && covers.size) {
-      // silhouette of you behind things
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      s.draw(0.35);
-      ctx.restore();
+    occOf.set(s, new Set(occ));
+    for (const it of occ) all.add(it);
+    if (s.isPlayer) {
+      player = s;
+      covers = new Set(occ.filter((it) => coversItem(engine, engine._live(it), s)));
+      fadeGroups(engine, covers);
     }
   }
+  // whatever stands in front of a redrawn thing is redrawn too (a tree in front of
+  // the porch roof that covers a kid), two layers deep
+  for (let pass = 0; pass < 2 && all.size; pass++)
+    for (const it of [...all]) {
+      const d = engine._live(it);
+      if (!d) continue;
+      forCells(d.sb, 2, (k) => {
+        const l = engine.occGrid.get(k);
+        if (!l) return;
+        for (const o of l) {
+          if (all.has(o) || o.ord < it.ord) continue;
+          const od = engine._live(o);
+          if (od && overlaps(od.sb, d.sb) && order(d, od) < 0) all.add(o);
+        }
+      });
+    }
+  const pending = [...sprites];
+  const left = new Map(sprites.map((s) => [s, occOf.get(s).size]));
+  const drawUpTo = (s) => {
+    // draw s, and before it every waiting character behind it that nothing covers
+    while (pending.length) {
+      const t = pending[0];
+      if (t !== s && left.get(t) > 0) {
+        const i = pending.indexOf(s);
+        pending.splice(i, 1);
+        s.draw(1);
+        return;
+      }
+      pending.shift();
+      t.draw(1);
+      if (t === s) return;
+    }
+  };
+  for (const it of [...all].sort((a, b) => a.ord - b.ord)) {
+    for (const s of [...pending]) if (occOf.get(s).has(it) && pending.includes(s)) drawUpTo(s);
+    const d = engine._live(it);
+    if (d) {
+      const faded = it.grp && engine.faded.has(it.grp);
+      drawItem(ctx, d, px, faded ? 0.32 : covers && covers.has(it) ? 0.3 : 1, true);
+      // a character already drawn that stands in front of this thing goes back on top
+      for (const s of sprites)
+        if (!pending.includes(s) && !occOf.get(s).has(it) && overlaps(s.sb, d.sb) && order(s, d) > 0)
+          s.draw(1);
+    }
+    for (const s of sprites) {
+      if (!occOf.get(s).has(it)) continue;
+      left.set(s, left.get(s) - 1);
+      if (s === player && left.get(s) === 0 && covers.size) {
+        // silhouette of you behind things
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        s.draw(0.35);
+        ctx.restore();
+      }
+    }
+  }
+  for (const s of pending) s.draw(1);
   // name tags on the sharp layer on top
   const tc = engine.tagCtx;
   const k = engine.uiDpr / dpr; // tag-layer pixels per art pixel

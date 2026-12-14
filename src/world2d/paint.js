@@ -3,7 +3,7 @@
 // shadow on the ground. Positions are world meters; drawing is in screen meters.
 import { mulberry32 } from '../game/rng.js';
 import { bushArt, flowerBedArt, pineArt, treeArt } from './pixel/nature.js';
-import { blit, groundShadow } from './pixel/pix.js';
+import { ART_PPM, blit, groundShadow } from './pixel/pix.js';
 
 const INK = '#2a1e1a';
 const PZ = 0.8;
@@ -242,9 +242,17 @@ export function paintItem(prim, world) {
     const w = o.w || 1;
     const d = o.d || 0.05;
     // centered art (beds...) sits around z; facades stand in the plane z
+    const y0 = o.y || 0; // art hung on a wall starts this high
     bb = o.center
-      ? { minX: x - w / 2, maxX: x + w / 2, minY: 0, maxY: o.h || 1, minZ: z - d / 2, maxZ: z + d / 2 }
-      : { minX: x - w / 2, maxX: x + w / 2, minY: 0, maxY: o.h || 1, minZ: z - d, maxZ: z };
+      ? {
+          minX: x - w / 2,
+          maxX: x + w / 2,
+          minY: y0,
+          maxY: y0 + (o.h || 1),
+          minZ: z - d / 2,
+          maxZ: z + d / 2,
+        }
+      : { minX: x - w / 2, maxX: x + w / 2, minY: y0, maxY: y0 + (o.h || 1), minZ: z - d, maxZ: z };
   } else {
     return null;
   }
@@ -266,13 +274,26 @@ export function paintItem(prim, world) {
   else if (prim.paint === 'art') art = world[10] < 0 && o.back ? o.back : o.art;
   if (art) {
     const { img, ax, ay } = art;
-    draw = (ctx) => {
-      if (sh) groundShadow(ctx, X + sh[0], Y, sh[1], sh[2]);
-      blit(ctx, img, X, Y, ax, ay, !!o.mirror);
+    draw = (ctx, px, redraw) => {
+      // redrawn in front of a character: the shadow is already on the ground
+      if (sh && !redraw) groundShadow(ctx, X + sh[0], Y, sh[1], sh[2]);
+      blit(ctx, img, X, Y - (o.y || 0) * PY, ax, ay, !!o.mirror);
     };
   }
   const it = { type: 'paint', draw, bb, flat: prim.paint === 'flowers' };
   it.sb = { x0: bb.minX, x1: bb.maxX, y0: bb.minZ * PZ - bb.maxY * PY, y1: bb.maxZ * PZ - bb.minY * PY };
+  if (art) {
+    // the screen box must cover the whole pixel canvas (tiles only draw items that
+    // overlap them), with room for the art being drawn up to 4/3 size between zooms
+    const k = 1.34 / ART_PPM;
+    const { img, ax, ay } = art;
+    it.sb = {
+      x0: Math.min(it.sb.x0, X - ax * k, X - (sh ? sh[1] - sh[0] : 0)),
+      x1: Math.max(it.sb.x1, X + (img.width - ax) * k, X + (sh ? sh[1] + sh[0] : 0)),
+      y0: Math.min(it.sb.y0, Y - (o.y || 0) * PY - ay * k),
+      y1: Math.max(it.sb.y1, Y - (o.y || 0) * PY + (img.height - ay) * k, Y + (sh ? sh[2] : 0)),
+    };
+  }
   return it;
 }
 

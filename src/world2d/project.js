@@ -258,7 +258,11 @@ function screenBox(b) {
  * cutY: optional height to cut the shape at (cutaway walls).
  */
 export function primItem(prim, world, cutY = null) {
-  if (prim.g.kind === 'paint') return paintItem(prim, world);
+  if (prim.g.kind === 'paint') {
+    // cut-down walls drop the art hung above the cut (windows...)
+    const it = paintItem(prim, world);
+    return cutY != null && it && it.bb.maxY > cutY + 0.05 ? null : it;
+  }
   const local = mul(world, mul(trs(prim.pos, prim.rot, prim.scale), geoMatrix(prim.g)));
   const k = prim.g.kind;
   if (k === 'sphere') {
@@ -425,7 +429,7 @@ function finishItem(it) {
 
 // Drawing
 /** Draw one item. ctx is in screen-meters (the engine sets the scale); px = meters per pixel. */
-export function drawItem(ctx, it, px, alpha = 1) {
+export function drawItem(ctx, it, px, alpha = 1, redraw = false) {
   const a = alpha * (it.alpha ?? 1);
   if (a <= 0.01) return;
   ctx.globalAlpha = a;
@@ -524,6 +528,15 @@ export function drawItem(ctx, it, px, alpha = 1) {
           tl[0],
           tl[1],
         );
+      if (img.pixelArt) {
+        // pixel signs: land on whole pixels at 1:1 (or a whole-number zoom) so letters stay crisp
+        ctx.imageSmoothingEnabled = false;
+        const m = ctx.getTransform();
+        if (!m.b && !m.c && m.a > 0.7) {
+          const k = m.a >= 1.5 ? Math.round(m.a) : 1;
+          ctx.setTransform(m.a < 0 ? -k : k, 0, 0, k, Math.round(m.e), Math.round(m.f));
+        }
+      }
       ctx.drawImage(img, 0, 0);
       ctx.restore();
       break;
@@ -533,7 +546,7 @@ export function drawItem(ctx, it, px, alpha = 1) {
       break;
     }
     case 'paint':
-      it.draw(ctx, px);
+      it.draw(ctx, px, redraw);
       break;
     default:
   }

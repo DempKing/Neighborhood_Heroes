@@ -29,16 +29,24 @@ function body(sp) {
   const hd = sp.heads || 4.5;
   const f = sp.f || 1;
   const torsoH = Math.max(6, Math.round((7 + (hd - 4.5) * 3.1) * f));
-  const legH = Math.max(5, Math.round((6 + (hd - 4.5) * 4.6) * f));
+  const kind0 = sp.buildKind || '';
+  const legAdj = kind0 === 'lanky' || kind0 === 'tall-for-age' ? 1 : kind0 === 'stocky' ? -1 : 0;
+  const legH = Math.max(5, Math.round((6 + (hd - 4.5) * 4.6) * f) + legAdj);
   const w = (sp.build && sp.build.w) || 1;
-  const hw = Math.round(4.8 * w) + (sp.build && sp.build.belly ? 1 : 0) + (adult ? 1 : 0);
+  const kind = sp.buildKind || '';
+  // half width: skinny/lanky/wiry 4, average 5, sturdy 6, stocky/round 6-7
+  let hw = w < 0.97 ? 4 : w < 1.04 ? 5 : 6;
+  if (kind === 'stocky') hw += 1;
+  hw += adult ? 1 : 0;
+  // torso outline: a belly bulge (round) or a V from the shoulders (wiry)
+  const shape = sp.build && sp.build.belly ? 'belly' : kind === 'wiry' ? 'v' : '';
   const headH = adult ? 12 : 12;
   const headHW = 6; // half width of the head
   const lw = Math.max(2, hw - 2); // leg width
   const legTop = FOOT - 1 - legH;
   const torsoTop = legTop - torsoH;
   const headTop = torsoTop - 1 - headH;
-  return { adult, torsoH, legH, hw, headH, headHW, lw, legTop, torsoTop, headTop };
+  return { adult, torsoH, legH, hw, headH, headHW, lw, legTop, torsoTop, headTop, shape };
 }
 
 /** Row half-widths of the head (a rounded box, wider at the cheeks). */
@@ -130,7 +138,7 @@ function drawFrontBack(ctx, back) {
 const hexToStr = (rgb) => rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
 
 function legs(ctx, back) {
-  const { sp, g, B, skin, bottom, shoe, sole, step } = ctx;
+  const { sp, g, B, skin, bottom, step } = ctx;
   const bt = sp.bottom || 'shorts';
   const lw = B.lw;
   const legL = CL - 1 - lw; // left leg x
@@ -159,19 +167,25 @@ function legs(ctx, back) {
       g.rect(x === legL ? x : x + lw - 1, top, 1, cover, 'stripe', ramp('#f7f4ea'));
     if (bt === 'cargo')
       g.rect(x === legL ? x : x + lw - 1, top + 2, 1, 2, 'pocket', ramp('#' + hexToStr(bottom.sh)));
+    if (bt === 'jeans' && cover > 3) {
+      // light outer seam and a turned-up cuff
+      for (let y = top + 1; y < top + cover - 1; y += 2)
+        g.dot(x === legL ? x : x + lw - 1, y, hexToRgbStr(bottom.hl));
+      g.rect(x, top + cover - 1, lw, 1, 'cuff', ramp('#' + hexToStr(bottom.hl)));
+    }
+    if (bt === 'slacks' && cover > 3 && lw > 2)
+      g.rect(x + Math.floor(lw / 2), top + 1, 1, cover - 1, 'crease', ramp('#' + hexToStr(bottom.sh)));
     if (has(sp, 'knee pads')) g.rect(x, top + Math.ceil(B.legH * 0.5), lw, 2, 'pad', ramp('#3a3a44'));
     if (has(sp, 'band-aid') && x === legL) g.dot(x + 1, top + Math.ceil(B.legH * 0.55), '#f2d0a0');
     if (has(sp, 'lucky socks') && sockless) g.rect(x, bot - 1, lw, 2, 'sock', ctx.accent);
-    else if (sockless && B.legH > 5) g.rect(x, bot, lw, 1, 'sock', ramp('#f7f4ea'));
+    else if (sockless && B.legH > 5 && sp.shoeKind !== 'sandals')
+      g.rect(x, bot, lw, 1, 'sock', ramp('#f7f4ea'));
     // shoes: one row of upper and a sole, wider than the leg; tall for boots
     const sh = sp.shoe || 'low';
     const tall = sh === 'rain' ? 3 : sh === 'high' || sh === 'boots' ? 2 : 1;
     const fx = x === legL ? x - 1 : x;
     const footY = FOOT - lift;
-    g.rect(fx, footY - tall, lw + 1, tall, 'shoe', shoe);
-    g.rect(fx, footY, lw + 1, 1, 'sole', sh === 'lightup' ? ctx.accent : sole);
-    if (sh === 'lightup') g.dot(fx + 1, footY, '#fff27a');
-    if (sh === 'slip') g.dot(fx + Math.floor(lw / 2), footY - 1, hexToRgbStr(shoe.sh));
+    shoePixels(ctx, fx, footY, lw + 1, tall, sh);
   }
   // crotch / waistband row joins the legs
   const top = B.legTop + yb;
@@ -190,6 +204,33 @@ function legs(ctx, back) {
 }
 const hexToRgbStr = (rgb) => `#${hexToStr(rgb)}`;
 
+/** One shoe: upper rows ending at footY - 1 and a sole row at footY. */
+function shoePixels(ctx, fx, footY, w, tall, sh) {
+  const { sp, g, skin, shoe, sole } = ctx;
+  const kind = sp.shoeKind;
+  if (kind === 'sandals') {
+    // bare foot with a strap across it on a flat sole
+    g.rect(fx, footY - tall, w, tall, 'leg', skin);
+    for (let i = 0; i < w; i += 2) g.dot(fx + i, footY - 1, hexToRgbStr(shoe.b));
+    g.rect(fx, footY, w, 1, 'sole', shoe);
+    return;
+  }
+  g.rect(fx, footY - tall, w, tall, 'shoe', shoe);
+  if (kind === 'cleats') {
+    // dark studded sole with a colored stripe on the upper
+    g.rect(fx, footY, w, 1, 'sole', ramp('#2f3040'));
+    for (let i = 1; i < w; i += 2) g.dot(fx + i, footY, '#8a8c99');
+    g.dot(fx + Math.floor(w / 2), footY - 1, hexToRgbStr(ctx.accent.b));
+    return;
+  }
+  g.rect(fx, footY, w, 1, 'sole', sh === 'lightup' ? ctx.accent : sole);
+  if (sh === 'lightup') g.dot(fx + 1, footY, '#fff27a');
+  if (sh === 'slip') {
+    // checkerboard slip-ons
+    for (let i = 0; i < w; i += 2) g.dot(fx + i, footY - 1, hexToRgbStr(shoe.dk));
+  }
+}
+
 function torso(ctx, tT, back) {
   const { sp, g, B, skin, top, second, step } = ctx;
   const tp = sp.top || 'tee';
@@ -197,7 +238,9 @@ function torso(ctx, tT, back) {
   const H = B.torsoH;
   // body
   for (let y = 0; y < H; y++) {
-    const w = y === 0 ? hw - 1 : hw;
+    let w = y === 0 ? hw - 1 : hw;
+    if (B.shape === 'belly' && y >= Math.floor(H / 3) && y < H - 1) w += 1;
+    if (B.shape === 'v' && y > 0 && y < Math.ceil(H / 2)) w += 1;
     g.rect(CL - w, tT + y, w * 2, 1, 'top', top);
   }
   // arms: 2 px wide, a bit longer than the torso; they swing a pixel when walking
@@ -222,7 +265,8 @@ function torso(ctx, tT, back) {
   }[tp];
   const armLen = H + 1;
   for (const side of [-1, 1]) {
-    const ax = side < 0 ? CL - hw - 2 : CL + hw;
+    const ao = B.shape ? 1 : 0; // arms hang outside a belly or broad shoulders
+    const ax = side < 0 ? CL - hw - 2 - ao : CL + hw + ao;
     const swing = step === 0 ? 0 : step * side;
     const ay = tT + 1 + (swing > 0 ? 1 : 0);
     const len = armLen - (swing > 0 ? 1 : 0);
@@ -409,7 +453,8 @@ function face(ctx, hT) {
   }
   // mouth by mood
   const my = ey + 3;
-  const m = sp.mouth || 'smile';
+  let m = sp.mouth || 'smile';
+  if (has(sp, 'braces') || has(sp, 'missing front tooth')) m = 'grin';
   if (m === 'grin') {
     g.dot(CL - 2, my, MOUTH, 'mouth');
     g.dot(CL - 1, my + 1, MOUTH, 'mouth');
@@ -755,7 +800,7 @@ function headwear(ctx, hT, back, rows) {
 
 // ------------------------------------------------------------------ side view
 function drawSide(ctx) {
-  const { sp, g, B, skin, hair, top, bottom, shoe, sole, step } = ctx;
+  const { sp, g, B, skin, hair, top, bottom, step } = ctx;
   const style = sp.hairStyle || 'short';
   const yb = ctx.bob;
   const hT = B.headTop + yb;
@@ -790,8 +835,7 @@ function drawSide(ctx) {
     const off = Math.round(dx * 0.5);
     const sh = sp.shoe || 'low';
     const tall = sh === 'rain' ? 3 : sh === 'high' || sh === 'boots' ? 2 : 1;
-    g.rect(x + off, FOOT - tall, lw + 2, tall, 'shoe', shoe);
-    g.rect(x + off, FOOT, lw + 2, 1, 'sole', sh === 'lightup' ? ctx.accent : sole);
+    shoePixels(ctx, x + off, FOOT, lw + 2, tall, sh);
   }
   // back arm (behind the body) swings opposite the front arm
   const swing = step * 2;

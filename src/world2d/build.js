@@ -3,7 +3,11 @@
 // outlines in the game's 3/4 top-down view. Also the shared palettes and the
 // painted sign/label helpers.
 import * as BIBLE from '../../art/charstyle/palette.js';
+import { pixelSign } from './pixel/font.js';
+import { ART_PPM } from './pixel/pix.js';
 import * as THREE from './three2d.js';
+
+const PY_SIGN = 0.92; // screen height per meter of a wall (project.js PY)
 
 // Unit shapes (scaled per use), as in the 3D builder.
 export const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -258,6 +262,19 @@ export function textTexture(text, opts = {}) {
 
 /** A painted sign (a board with lettering), facing +z. */
 export function signMesh(text, width, opts = {}) {
+  // a crisp pixel-art board when the pixel font can spell it (pixel/font.js)
+  const pix = !opts.font && pixelSign(text, width, opts);
+  if (pix) {
+    const g = new THREE.Group();
+    const h = pix.height / (ART_PPM * PY_SIGN); // 1 sign pixel = 1 art pixel on screen
+    g.add(
+      new THREE.Mesh(
+        new THREE.PlaneGeometry(width * (pix.width / Math.round(width * ART_PPM)), h),
+        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(pix), transparent: true }),
+      ),
+    );
+    return g;
+  }
   const { tex, aspect } = textTexture(text, {
     bg: opts.bg || '#fff8e7',
     border: opts.border || '#3b2a20',

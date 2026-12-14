@@ -109,7 +109,7 @@ function houseShape(b, x, z, opts = {}) {
         mat: 'paint',
       });
     b.box(porchW + 0.3, 0.14, porchD + 0.2, roof, pcx, 2.74, fz + (porchD / 2) * face, { mat: 'shingle' });
-  } else {
+  } else if (!pixel) {
     b.box(1.6, 0.1, 1.0, roof, doorX, 2.7, fz + 0.45 * face, { rot: [face * 0.25, 0, 0], mat: 'shingle' });
   }
   // windows
