@@ -3211,3 +3211,13 @@ h3,
     #f6e3b4 70% 100%
   );
 }
+
+/* Hand-drawn pixel art on canvases (portraits, the "You" sheet): keep pixels square */
+canvas.pixel-art {
+  image-rendering: pixelated;
+  display: block;
+}
+.bible-card.pixel-card canvas {
+  width: 100%;
+  height: auto;
+}

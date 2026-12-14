@@ -5,6 +5,7 @@ import { finishArea, makeArea, wallPicture } from '../buildings.js';
 import { buildField } from '../fields.js';
 import * as P from '../props.js';
 import { trophyModel } from '../props.js';
+import { bedArt } from '../pixel/props.js';
 import { posterTexture } from '../textures.js';
 import { act, base, finish, ground, road, sidewalk, zone } from './common.js';
 
@@ -185,10 +186,16 @@ export function buildHome(opts) {
       );
   act(sc, 'garage', 7.6, -9.2, 'Garage shelf (equipment)');
   // bedroom
-  hb.rbox(1.5, 0.45, 2.5, '#8d5a3b', 7.8, 0, -4.35, { collide: true, mat: 'wood' });
-  hb.rbox(1.55, 1.0, 0.12, '#8d5a3b', 7.8, 0, -5.6, { mat: 'wood' });
-  hb.rbox(1.42, 0.22, 2.0, playerShirt, 7.8, 0.45, -4.1, { mat: 'fabric' });
-  hb.rbox(1.0, 0.18, 0.45, '#ffffff', 7.8, 0.52, -5.25, { mat: 'fabric' });
+  // the bed: hand-drawn pixel art (quilt in your favorite color)
+  hb.paint('art', 7.8, -4.35, 1, {
+    art: bedArt(playerShirt),
+    back: bedArt(playerShirt, 1.5, 2.5, true),
+    center: true,
+    w: 1.6,
+    h: 1.0,
+    d: 2.5,
+  });
+  hb.colliders.push({ minX: 7.05, maxX: 8.55, minZ: -5.6, maxZ: -3.1 });
   hb.rbox(1.5, 0.07, 0.75, '#a5673f', 2.4, 0.74, -2.75, { mat: 'wood' });
   for (const sd of [-0.65, 0.65]) hb.box(0.06, 0.74, 0.65, '#7a4f2b', 2.4 + sd, 0, -2.75, { mat: 'wood' });
   hb.rbox(0.9, 0.58, 0.06, '#1a1a1a', 2.4, 1.08, -2.45, { mat: 'plastic' });

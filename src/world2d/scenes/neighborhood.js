@@ -181,16 +181,13 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
         mat: 'paving',
       });
       const mail = { x: s.x + 3.6, z: WALK_N + 0.35 };
-      P.mailbox(b, mail.x, mail.z);
+      const number = a.you ? 'HOME' : String(a.address).split(' ')[0];
+      P.mailbox(b, mail.x, mail.z, '#2f5d8a', number);
       if (rng() < 0.7)
         P.tree(b, s.x - 4.3, WALK_N - 1.9, 0.95 + rng() * 0.35, st.tree + (rng() < 0.3 ? 1 : 0));
       for (let k = 0; k < 3; k++) P.bush(b, s.x + 1.2 + k * 1.1, frontZ + s.face * 0.7, 0.7);
       if (rng() < 0.5)
         P.fence(b, s.x - 5, WALK_N - 0.4, s.x - 1.5, WALK_N - 0.4, st.big ? '#2b2d42' : '#f4ead5', 0.9);
-      const number = a.you ? 'HOME' : String(a.address).split(' ')[0];
-      P.addSign(sc.group, number, mail.x, 1.62, mail.z + st2 * 0.27, 0.55, st2 > 0 ? 0 : Math.PI, {
-        bg: '#ffffff',
-      });
       houses.push({
         address: a.address,
         you: !!a.you,

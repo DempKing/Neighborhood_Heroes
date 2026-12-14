@@ -28,86 +28,18 @@ import {
 import { addLog, kidGrade } from '../game/state.js';
 import { attraction, isRegistered, kidSchoolAverage } from '../game/team.js';
 import { formatTime } from '../game/time.js';
-import { HAIR, OUTFIT, SKIN } from '../world2d/build.js';
-import { renderImage } from '../world2d/sprites.js';
+import { OUTFIT } from '../world2d/build.js';
+import { pixelPortrait } from '../world2d/sprites.js';
 import { sfx } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 import { playKidGame } from './minigames.js';
 import { handleSpot } from './places.js';
 
-/** A kid portrait on a canvas. */
+/** A kid portrait: a pixel-art head-and-shoulders crop of their sprite. */
 export function portrait(kid, size = 110) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size * 2;
-  const c = cv.getContext('2d');
-  const L = kid.looks;
-  const S = size * 2;
-  c.fillStyle = OUTFIT[L.favorite_color] || '#bde0fe';
-  c.fillRect(0, 0, S, S);
-  c.fillStyle = 'rgba(255,255,255,0.25)';
-  c.beginPath();
-  c.arc(S * 0.5, S * 1.15, S * 0.55, 0, Math.PI * 2);
-  c.fill();
-  const img = renderImage(kid.id, 'front');
-  if (img) {
-    // head-and-shoulders crop of the kid's render
-    const paint = () => {
-      const side = img.naturalHeight * 0.42;
-      c.drawImage(img, (img.naturalWidth - side) / 2, 0, side, side, S * 0.04, S * 0.08, S * 0.92, S * 0.92);
-    };
-    if (img.complete && img.naturalWidth) paint();
-    else img.addEventListener('load', paint, { once: true });
-    return framed(cv);
-  }
-  const hair = HAIR[L.hair_color] || '#5c3a21';
-  const skin = SKIN[L.skin_tone] || '#c28a5b';
-  const big = ['curly afro', 'high puff', 'messy mop', 'shaggy'].includes(L.hair_style);
-  if (L.hair_style === 'hijab') {
-    c.fillStyle = OUTFIT[L.favorite_color] ? '#ffffffaa' : '#888';
-  }
-  c.fillStyle = L.hair_style === 'hijab' ? OUTFIT[L.favorite_color] || '#3a86ff' : hair;
-  c.beginPath();
-  c.arc(S * 0.5, S * 0.5, S * (big ? 0.36 : 0.3), 0, Math.PI * 2);
-  c.fill();
-  if (['long straight', 'long wavy', 'bob', 'hijab', 'locs', 'box braids', 'braids'].includes(L.hair_style))
-    c.fillRect(S * 0.22, S * 0.5, S * 0.56, S * 0.36);
-  c.fillStyle = skin;
-  c.beginPath();
-  c.arc(S * 0.5, S * 0.56, S * 0.24, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = L.hair_style === 'hijab' ? OUTFIT[L.favorite_color] || '#3a86ff' : hair;
-  if (L.hair_style !== 'buzz cut' && L.hair_style !== 'hijab') {
-    c.beginPath();
-    c.ellipse(S * 0.5, S * 0.38, S * 0.25, S * 0.12, 0, Math.PI, 0);
-    c.fill();
-  }
-  c.fillStyle = '#fff';
-  for (const sx of [-1, 1]) {
-    c.beginPath();
-    c.ellipse(S * (0.5 + sx * 0.09), S * 0.55, S * 0.045, S * 0.055, 0, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.fillStyle = '#2a1e1a';
-  for (const sx of [-1, 1]) {
-    c.beginPath();
-    c.arc(S * (0.5 + sx * 0.09), S * 0.56, S * 0.025, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.strokeStyle = '#7a2626';
-  c.lineWidth = S * 0.018;
-  c.beginPath();
-  c.arc(S * 0.5, S * 0.62, S * 0.07, 0.15 * Math.PI, 0.85 * Math.PI);
-  c.stroke();
-  if ((L.accessories || []).includes('glasses')) {
-    c.strokeStyle = '#222';
-    c.lineWidth = S * 0.012;
-    for (const sx of [-1, 1]) {
-      c.beginPath();
-      c.arc(S * (0.5 + sx * 0.09), S * 0.55, S * 0.06, 0, Math.PI * 2);
-      c.stroke();
-    }
-  }
-  return framed(cv);
+  const bg = OUTFIT[kid.looks && kid.looks.favorite_color] || '#bde0fe';
+  const px = Math.max(2, Math.round((size * 2) / 22));
+  return framed(pixelPortrait({ id: kid.id }, bg, px));
 }
 
 /** A portrait in a frame. */
