@@ -1,4 +1,5 @@
 // School things: bleachers, desks, lockers and bookshelves.
+import { chairBackArt, deskArt, deskBackArt } from '../pixel/props.js';
 import { BOX, shade } from '../build.js';
 
 export function bleachers(b, x, z, w, rows, rot = 0, color = '#b0b7c0') {
@@ -70,6 +71,26 @@ export function desk(b, x, z, color = '#d9a066') {
 export function studentDesk(b, x, z, rotY = 0, chair = '#2f6fb5') {
   const c = Math.cos(rotY);
   const sn = Math.sin(rotY);
+  if (Math.abs(sn) > 0.95) {
+    // side-on (the usual classroom layout): the hand-drawn pixel desk and chair
+    const book = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d'][Math.abs(Math.round(x * 7 + z * 3)) % 4];
+    b.paint('art', x, z, 1, {
+      art: deskArt(chair, book),
+      center: true,
+      mirror: sn < 0,
+      w: 1.7,
+      h: 1.0,
+      d: 0.9,
+    });
+    return;
+  }
+  if (c > 0.95) {
+    // facing the top of the screen: desk from the chair side, the chair's back toward us
+    const book = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d'][Math.abs(Math.round(x * 7 + z * 3)) % 4];
+    b.paint('art', x, z, 1, { art: deskBackArt(book), center: true, w: 0.9, h: 0.8, d: 0.6 });
+    b.paint('art', x, z + 0.8, 1, { art: chairBackArt(chair), w: 0.5, h: 0.8, d: 0.1 });
+    return;
+  }
   const P = (dx, dz) => [x + dx * c + dz * sn, z - dx * sn + dz * c];
   const at = (dx, dz) => P(dx, dz);
   const box = (w, h, d, col, dx, y, dz, mat, rx = 0) => {

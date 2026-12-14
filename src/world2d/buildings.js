@@ -2,6 +2,7 @@
 // the ones facing the camera), a roof shown from outside, an optional ceiling
 // lid (rooms seen from a hallway look closed), and a contents group.
 import { BOX, Builder, GABLE, shade } from './build.js';
+import { windowPanel } from './pixel/facade.js';
 import { windowOn } from './props.js';
 import * as THREE from './three2d.js';
 
@@ -119,6 +120,20 @@ export function makeArea(sc, opts) {
       const wx = sd.horiz ? sd.cx + off : sd.cx;
       const wz = sd.horiz ? sd.cz : sd.cz + off;
       const face = sd.horiz ? sd.nz : sd.nx;
+      if (sd.horiz && sd.nz === 1) {
+        // walls facing the camera get hand-drawn pixel windows (pixel/facade.js)
+        const ww = opts.windowW ?? 1.4;
+        const wh = opts.windowH ?? 1.3;
+        const art = windowPanel(ww, wh, opts.trim || '#ffffff', Math.abs(Math.round(wx * 7)));
+        wb.paint('art', wx, wz + t / 2 + 0.03, 1, {
+          art,
+          w: ww + 0.3,
+          h: wh + 0.2,
+          d: 0.001,
+          y: (opts.windowY ?? 1.6) - wh / 2,
+        });
+        continue;
+      }
       windowOn(
         wb,
         wx + (sd.nx * t) / 2,

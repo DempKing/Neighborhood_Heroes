@@ -91,7 +91,7 @@ export function kidSpec(k, opts = {}) {
   const [brow, mouth, eyeMod] = FACE_BY_PERSONALITY[k.personality] || ['soft', 'smile'];
   return {
     id: k.id, name: `${k.first_name} ${k.last_name}`, grade, band, personality: k.personality,
-    heads: BAND_HEADS[band], f, build, shoulder: BAND_SHOULDER[band],
+    heads: BAND_HEADS[band], f, build, buildKind: L.build, shoulder: BAND_SHOULDER[band],
     skin: SKIN[L.skin_tone] || SKIN.tan, hairStyle: L.hair_style, hair: HAIR[hairName] || HAIR.brown, dye,
     eyes: EYES[L.eye_color] || EYES.brown,
     top, bottom, shoe, main: CLOTH[main], pattern, second: CLOTH[second], bottomColor: CLOTH[bc],
@@ -131,7 +131,7 @@ export function lookSpec(look, { grade = 3, id = 'PLAYER', name = 'You', perk = 
   const second = main === 'white' ? 'navy' : 'white';
   return {
     id, name, grade, band, personality: 'Player', heads: BAND_HEADS[band], f: Math.max(0.92, Math.min(1.08, (heightIn || AVG_IN[Math.min(8, grade)] || 51) / (AVG_IN[Math.min(8, grade)] || 51))),
-    build: BUILD[look.build] || BUILD.average, shoulder: BAND_SHOULDER[band],
+    build: BUILD[look.build] || BUILD.average, buildKind: look.build, shoeKind: look.shoes, shoulder: BAND_SHOULDER[band],
     skin: SKIN[look.skin] || SKIN.tan, hairStyle: look.hairStyle, hair: HAIR[look.hairColor] || HAIR.brown, dye: null, eyes: EYES[look.eyeColor] || EYES.brown,
     top, bottom, shoe: has('light-up sneakers') ? 'lightup' : (LOOK_SHOE[look.shoes] || 'low'),
     main: CLOTH[main], pattern: look.top === 'flannel' ? 'plaid' : pattern, second: CLOTH[second],

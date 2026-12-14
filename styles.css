@@ -40,12 +40,31 @@ button {
 #view3d {
   position: absolute;
   inset: 0;
+  overflow: hidden;
 }
 #view3d canvas {
   display: block;
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+/* the world is pixel art: scale its low-res canvas up with hard edges */
+#view3d canvas.world2d,
+canvas.world2d {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+@supports (image-rendering: pixelated) {
+  #view3d canvas.world2d,
+  canvas.world2d {
+    image-rendering: pixelated;
+  }
+}
+canvas.world2d-tags {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
 }
 
 h1,
@@ -937,6 +956,22 @@ table.list tr.click:hover {
 .classbar .title h3 {
   font-size: 22px;
   flex: 1;
+}
+.seat-board,
+.seat-door {
+  text-align: center;
+  font-size: 0.8em;
+  padding: 3px;
+  margin: 4px 0;
+  border-radius: 6px;
+}
+.seat-board {
+  background: #2f5d46;
+  color: #f4f1ea;
+}
+.seat-door {
+  background: #e9e2d0;
+  color: var(--ink);
 }
 .seat-grid {
   display: grid;
@@ -2944,4 +2979,261 @@ body {
     max-height: 100%;
     height: 100%;
   }
+}
+
+/* =====================================================================
+   Cozy pixel-art theme
+   Warm paper panels with chunky dark-brown borders, hard (unblurred) drop
+   shadows, small stepped corners and a pixel font, to match the pixel-art
+   world. These rules come last so they restyle the components above.
+   ===================================================================== */
+:root {
+  --ink: #2b1d16;
+  --paper: #fbf0d9;
+  --paper-2: #f3dfb8;
+  --paper-edge: #e3c48f;
+  --muted: #7d6452;
+  --radius: 8px;
+  --shadow: 0 4px 0 var(--ink);
+  --font-display: 'Pixelify Sans', 'Lilita One', 'Trebuchet MS', system-ui, sans-serif;
+  --font-body: 'Pixelify Sans', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+  /* a faint paper grain: two offset dot grids */
+  --grain: radial-gradient(rgba(140, 96, 50, 0.07) 1px, transparent 1.2px) 0 0 / 6px 6px,
+    radial-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1.2px) 3px 3px / 6px 6px;
+}
+body {
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+.display {
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+/* panels: paper with a light inner rim and a darker bottom lip */
+.card,
+.modal-card,
+.toast,
+.hud-chip,
+#prompt {
+  background: var(--grain), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 0 0 2px #fffaee,
+    inset 0 -5px 0 var(--paper-2),
+    0 4px 0 var(--ink),
+    0 8px 0 rgba(43, 29, 22, 0.18);
+}
+.hud-chip {
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px #fffaee,
+    inset 0 -4px 0 var(--paper-2),
+    0 3px 0 var(--ink);
+}
+.hud-chip .big {
+  font-weight: 700;
+}
+.hud-block {
+  background: #3e8a5f;
+  color: #fff8e4;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+    inset 0 -4px 0 #2c6646,
+    0 3px 0 var(--ink);
+}
+.hud-block.alert {
+  background: #d8463f;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+    inset 0 -4px 0 #a52c28,
+    0 3px 0 var(--ink);
+}
+.toast.good {
+  background: var(--grain), #dcf0c8;
+}
+.bar {
+  border-radius: 3px;
+  background: #ead6b0;
+}
+.bar > i {
+  background: repeating-linear-gradient(90deg, #6cc46e 0 6px, #5ab45d 6px 8px);
+}
+
+/* buttons: chunky, flat colors, a lit top edge and a shaded bottom edge */
+.btn {
+  border-radius: 6px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  background-image: none;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -4px 0 rgba(90, 50, 20, 0.22),
+    0 4px 0 var(--ink);
+  text-shadow: none;
+}
+.btn:active {
+  box-shadow:
+    inset 0 3px 0 rgba(90, 50, 20, 0.2),
+    0 1px 0 var(--ink);
+}
+.btn.small {
+  border-radius: 5px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3px 0 rgba(90, 50, 20, 0.2),
+    0 3px 0 var(--ink);
+}
+.btn.big {
+  font-weight: 700;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+.btn.green {
+  background-color: #7dcf8a;
+}
+.btn.blue {
+  background-color: #8fcbe8;
+}
+.btn.red {
+  background-color: #f59a8a;
+}
+.btn.purple {
+  background-color: #c9b2f2;
+}
+.btn.white {
+  background-color: #fffaee;
+}
+.key {
+  border-radius: 5px;
+  font-weight: 700;
+  background-image: none;
+  background-color: var(--sun);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -3px 0 rgba(120, 70, 0, 0.25),
+    0 2px 0 var(--ink);
+}
+.pill {
+  border-radius: 5px;
+}
+
+/* dialog: square portrait frame and a paper speech box */
+.dialog .portrait {
+  border-radius: 8px;
+  background: #cde7f5;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.5);
+  image-rendering: pixelated;
+}
+.dialog .say {
+  background: var(--grain), #fffaee;
+  border-radius: 8px;
+  box-shadow: inset 0 -4px 0 var(--paper-2);
+}
+
+/* location banner: a paper ribbon instead of a dark bar */
+#banner .banner-kicker {
+  border-radius: 0 6px 0 0;
+}
+#banner .banner-title {
+  background: var(--grain), var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  padding: 6px 40px 8px 28px;
+  text-shadow: 0 3px 0 var(--paper-2);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+/* tabs */
+.tab {
+  border-radius: 6px 6px 0 0;
+}
+
+/* overlays: a warm dim instead of a cold blur */
+.screen-bg {
+  background: rgba(43, 29, 22, 0.55);
+  backdrop-filter: none;
+}
+
+/* the phone: a chunky toy handset with a paper screen */
+.phone-device {
+  border-radius: 22px;
+  background: #3a2c25;
+  box-shadow:
+    inset 0 0 0 3px #5a463a,
+    0 0 0 3px var(--ink),
+    0 8px 0 rgba(43, 29, 22, 0.35);
+}
+.phone-status {
+  border-radius: 14px 14px 0 0;
+  background: #2b1f1a;
+}
+.phone-screen {
+  background: var(--grain), #fdf3de;
+}
+.app-icon .ai-tile {
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.18),
+    0 3px 0 var(--ink);
+}
+.app-icon {
+  font-weight: 700;
+  text-shadow:
+    0 2px 0 var(--ink),
+    2px 0 0 var(--ink),
+    -2px 0 0 var(--ink),
+    0 -1px 0 var(--ink);
+}
+/* home screen wallpaper: a banded pixel sunset over the sea */
+.phone-screen.home {
+  background: linear-gradient(
+    180deg,
+    #7cc8f0 0 22%,
+    #94d3f2 22% 34%,
+    #b7e0f0 34% 44%,
+    #f6dcae 44% 52%,
+    #f5bf8a 52% 60%,
+    #ee9e78 60% 68%,
+    #5aa7d6 68% 74%,
+    #4b93c6 74% 82%,
+    #3f81b5 82% 100%
+  );
+}
+/* title screen: a pixel-art seaside street along the bottom */
+.title-town {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  image-rendering: pixelated;
+}
+.title-sky {
+  background: linear-gradient(
+    180deg,
+    #5aaef0 0 18%,
+    #6dbaf2 18% 34%,
+    #84c7f3 34% 48%,
+    #a3d6f2 48% 60%,
+    #c6e6ef 60% 70%,
+    #f6e3b4 70% 100%
+  );
+}
+
+/* Hand-drawn pixel art on canvases (portraits, the "You" sheet): keep pixels square */
+canvas.pixel-art {
+  image-rendering: pixelated;
+  display: block;
+}
+.bible-card.pixel-card canvas {
+  width: 100%;
+  height: auto;
 }

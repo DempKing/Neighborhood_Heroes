@@ -46,10 +46,10 @@ export function act(sc, kind, x, z, label, data = {}, r = 1.6) {
 export function road(b, x, z, len, width = 7, horiz = true) {
   const W = horiz ? len : width;
   const D = horiz ? width : len;
-  b.box(W, 0.05, D, '#55585e', x, 0, z, { mat: 'asphalt' });
+  b.box(W, 0.05, D, '#5d5a63', x, 0, z, { mat: 'asphalt' });
   for (const sd of [-1, 1]) {
-    if (horiz) b.box(len, 0.16, 0.25, '#bdbab2', x, 0, z + sd * (width / 2 + 0.12), { mat: 'concrete' });
-    else b.box(0.25, 0.16, len, '#bdbab2', x + sd * (width / 2 + 0.12), 0, z, { mat: 'concrete' });
+    if (horiz) b.box(len, 0.16, 0.25, '#c9b89c', x, 0, z + sd * (width / 2 + 0.12), { mat: 'concrete' });
+    else b.box(0.25, 0.16, len, '#c9b89c', x + sd * (width / 2 + 0.12), 0, z, { mat: 'concrete' });
   }
   const n = Math.floor(len / 3.2);
   for (let i = 0; i < n; i++) {
@@ -58,7 +58,7 @@ export function road(b, x, z, len, width = 7, horiz = true) {
   }
 }
 export function sidewalk(b, x, z, w, d) {
-  b.box(w, 0.14, d, '#d6d2ca', x, 0, z, { mat: 'concrete' });
+  b.box(w, 0.14, d, '#dcc3a1', x, 0, z, { mat: 'paving' });
 }
 export function portico(b, x, z, w, n, h, color = '#f4f1ea', face = 1) {
   const prev = b.grp;

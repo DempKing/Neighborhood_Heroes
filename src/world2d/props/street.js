@@ -1,5 +1,6 @@
 // Street things: signs, lamps, mailboxes, cars, benches, lawn chairs.
 import { BOX, CYL, RBOX, signMesh } from '../build.js';
+import { benchArt, carArt, lampArt, mailboxArt } from '../pixel/props.js';
 
 export function addSign(group, text, x, y, z, width = 3, rotY = 0, opts = {}) {
   const s = signMesh(text, width, opts);
@@ -9,20 +10,21 @@ export function addSign(group, text, x, y, z, width = 3, rotY = 0, opts = {}) {
   return s;
 }
 export function streetLamp(b, x, z) {
-  b.cyl(0.06, 0.1, 4.2, '#2f3238', x, 0, z, { collide: true, mat: 'metal' });
-  b.cyl(0.18, 0.18, 0.15, '#2f3238', x, 0, z, { mat: 'metal' });
-  b.add(CYL, '#2f3238', [x, 4.25, z + 0.35], [Math.PI / 2, 0, 0], [0.04, 0.7, 0.04], null, 'metal');
-  b.cyl(0.12, 0.28, 0.2, '#2f3238', x, 4.15, z + 0.7, { mat: 'metal' });
-  b.sphere(0.16, '#fff1c9', x, 4.08, z + 0.7, [1, 0.6, 1], { mat: 'glow' });
+  b.paint('art', x, z + 0.05, 1, { art: lampArt(), w: 0.9, h: 4.6, d: 0.2 });
+  b.colliders.push({ minX: x - 0.1, maxX: x + 0.1, minZ: z - 0.1, maxZ: z + 0.1 });
 }
-export function mailbox(b, x, z, color = '#2f5d8a') {
-  b.box(0.08, 1.0, 0.08, '#6d4c41', x, 0, z, { mat: 'wood' });
-  b.rbox(0.28, 0.28, 0.5, color, x, 1.0, z, { mat: 'metal' });
-  b.box(0.03, 0.18, 0.1, '#e63946', x + 0.15, 1.18, z - 0.1, { mat: 'metal' });
+export function mailbox(b, x, z, color = '#2f5d8a', label = '') {
+  b.paint('art', x, z + 0.25, 1, { art: mailboxArt(color, label), w: 0.6, h: 1.4, d: 0.5 });
 }
 export function car(b, x, z, rot = 0, color = '#e63946') {
-  const c = Math.cos(rot);
   const s = Math.sin(rot);
+  // parked along the street (side view): the pixel-art car
+  if (Math.abs(s) > 0.95) {
+    b.paint('art', x, z + 0.92, 1, { art: carArt(color), w: 4.2, h: 1.5, d: 1.84, mirror: s < 0 });
+    b.colliders.push({ minX: x - 2.1, maxX: x + 2.1, minZ: z - 1, maxZ: z + 1 });
+    return;
+  }
+  const c = Math.cos(rot);
   const at = (dx, dz) => [x + dx * c + dz * s, z - dx * s + dz * c];
   const add = (geom, col, dx, dy, dz, sc, mat, extraRot = [0, 0, 0]) => {
     const [px, pz] = at(dx, dz);
@@ -49,6 +51,12 @@ export function car(b, x, z, rot = 0, color = '#e63946') {
   b.colliders.push({ minX: mx - 1.7, maxX: mx + 1.7, minZ: mz - 1.7, maxZ: mz + 1.7 });
 }
 export function bench(b, x, z, rot = 0, color = '#8d5a3b') {
+  const cr = Math.cos(rot);
+  if (Math.abs(cr) > 0.95) {
+    // facing the camera (or away from it): the pixel-art bench
+    b.paint('art', x, z + 0.25 * Math.sign(cr), 1, { art: benchArt(color, cr < 0), w: 1.9, h: 0.9, d: 0.5 });
+    return;
+  }
   for (let i = 0; i < 3; i++)
     b.add(
       BOX,
