@@ -11,7 +11,7 @@ export const PZ = 0.8; // ground depth squash
 export const PY = 0.92; // height
 const W = norm([0, PZ, PY]); // toward the viewer
 const LIGHT = norm([-0.5, 0.8, 0.42]);
-const INK = '#2a1e1a';
+const INK = '#2b1d16';
 
 function norm(v) {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -93,15 +93,38 @@ const toHex = (c) =>
     .join('')}`;
 const MAT_TINT = { glass: ['#bfe3ff', 0.55], water: ['#4aa3df', 0.85], glow: ['#fff4d6', 1] };
 
-/** Shades a face color by which way it faces. */
+/**
+ * Shades a face color by which way it faces, pixel-art style: a few fixed shade
+ * steps instead of smooth lighting, shadows that lean purple and lights that
+ * lean warm, and a sunny overall grade.
+ */
 function faceColor(hex, n, mat) {
   const lam = Math.max(0, dot(n, LIGHT));
-  let b = 0.66 + 0.4 * lam;
-  if (n[1] > 0.7) b = Math.max(b, 0.98); // tops read bright
+  let b = 0.68 + 0.38 * lam;
+  if (n[1] > 0.7) b = Math.max(b, 1); // tops read bright
+  b = Math.round(b * 8) / 8; // shade steps
   let c = rgb(MAT_TINT[mat] ? MAT_TINT[mat][0] : hex);
   if (mat === 'glow') b = 1.1;
-  c = [c[0] * b, c[1] * b, c[2] * b];
+  c = grade([c[0] * b, c[1] * b, c[2] * b], b);
   return toHex(c);
+}
+/** The warm, saturated "cozy afternoon" grade, with purple-leaning shadows. */
+export function grade(c, b = 1) {
+  const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const sat = 1.14;
+  let r = l + (c[0] - l) * sat;
+  let g = l + (c[1] - l) * sat;
+  let bl = l + (c[2] - l) * sat;
+  r = r * 1.04 + 0.01;
+  g = g * 1.0 + 0.005;
+  bl = bl * 0.93;
+  if (b < 0.95) {
+    const t = Math.min(1, (0.95 - b) / 0.3) * 0.14;
+    r += (0.3 * b - r) * t;
+    g += (0.2 * b - g) * t;
+    bl += (0.34 * b - bl) * t;
+  }
+  return [r, g, bl];
 }
 
 // Geometry
@@ -408,7 +431,9 @@ export function drawItem(ctx, it, px, alpha = 1) {
   ctx.globalAlpha = a;
   switch (it.type) {
     case 'faces': {
-      const lw = 1.6 * px * it.outline;
+      // tiny things (road dashes, trim) would be all outline at pixel scale: skip their ink
+      const tiny = it.sb && Math.min(it.sb.x1 - it.sb.x0, it.sb.y1 - it.sb.y0) < 5 * px;
+      const lw = tiny ? 0 : 1.15 * px * it.outline;
       const pat = PATTERNED.has(it.mat) && it.outline ? patternFor(ctx, it.mat) : null;
       for (const f of it.faces) {
         const p = f.path || (f.path = pathOf(f.pts));
@@ -450,7 +475,7 @@ export function drawItem(ctx, it, px, alpha = 1) {
       }
       ctx.beginPath();
       ctx.ellipse(it.cx, it.cy, it.rx, it.ry, 0, 0, Math.PI * 2);
-      ctx.lineWidth = (it.small ? 0.8 : 1.6) * px;
+      ctx.lineWidth = (it.small ? 0.8 : 1.15) * px;
       ctx.strokeStyle = INK;
       ctx.stroke();
       break;
@@ -466,7 +491,7 @@ export function drawItem(ctx, it, px, alpha = 1) {
         })());
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = it.width + 2.4 * px;
+      ctx.lineWidth = it.width + 2 * px;
       ctx.strokeStyle = INK;
       ctx.stroke(p);
       ctx.lineWidth = it.width;

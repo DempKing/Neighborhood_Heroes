@@ -97,7 +97,7 @@ export function showTitle(engine, onNew, onContinue, current = null) {
         h('div', { class: 'title-cloud c1' }),
         h('div', { class: 'title-cloud c2' }),
         h('div', { class: 'title-cloud c3' }),
-        h('div', { class: 'title-hill' }),
+        titleTown(),
       ),
       h(
         'div',
@@ -128,6 +128,97 @@ export function showTitle(engine, onNew, onContinue, current = null) {
       ),
     ),
   );
+}
+/**
+ * A strip of pixel art along the bottom of the title screen: a one-sided street
+ * of colorful houses and shops, a promenade with lamps, and the sea. It's drawn
+ * once at a tiny size and scaled up with hard pixel edges.
+ */
+function titleTown() {
+  const scale = Math.max(2, Math.round(window.innerWidth / 420));
+  const W = Math.ceil(window.innerWidth / scale) + 1;
+  const H = 96;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  cv.className = 'title-town';
+  cv.style.width = `${W * scale}px`;
+  cv.style.height = `${H * scale}px`;
+  const c = cv.getContext('2d');
+  const ink = '#2b1d16';
+  const rect = (x, y, w, hh, col) => {
+    c.fillStyle = col;
+    c.fillRect(x, y, w, hh);
+  };
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  // ground line, promenade, railing and sea
+  rect(0, 56, W, 4, '#7bab4f');
+  rect(0, 60, W, 10, '#dcc3a1');
+  for (let x = 0; x < W; x += 6) rect(x + (Math.floor(x / 6) % 2 ? 3 : 0), 64, 1, 1, '#c3a681');
+  rect(0, 70, W, 2, ink);
+  for (let x = 2; x < W; x += 8) rect(x, 66, 1, 4, '#f4ead5');
+  rect(0, 66, W, 1, '#f4ead5');
+  rect(0, 72, W, H - 72, '#4f9fd4');
+  rect(0, 72, W, 3, '#6cb6e2');
+  for (let i = 0; i < 40; i++)
+    rect(Math.floor(rnd() * W), 76 + Math.floor(rnd() * 18), 4 + Math.floor(rnd() * 4), 1, '#b9e1f5');
+  // houses and shops along the far side of the street
+  const walls = ['#f2d6a2', '#e8b78e', '#ffd6e0', '#cfe0c3', '#bde0fe', '#f6e2b3', '#e9a87c', '#d8c3f0'];
+  const roofs = ['#c0503a', '#7a3b2e', '#e07a4f', '#4a5f8a', '#8c4a3a'];
+  let x = -6;
+  let i = 0;
+  while (x < W) {
+    const w = 26 + Math.floor(rnd() * 14);
+    const hh = 20 + Math.floor(rnd() * 14);
+    const top = 56 - hh;
+    const wall = walls[i % walls.length];
+    const roof = roofs[Math.floor(rnd() * roofs.length)];
+    rect(x - 1, top - 1, w + 2, hh + 2, ink);
+    rect(x, top, w, hh, wall);
+    rect(x, top + hh - 2, w, 2, 'rgba(0,0,0,0.12)');
+    // roof: a stepped pitched roof
+    const rh = 8 + Math.floor(rnd() * 4);
+    for (let r = 0; r < rh; r++) {
+      const inset = Math.round((r * (w / 2 + 2)) / rh);
+      rect(x - 2 + inset, top - 1 - r, w + 4 - inset * 2, 1, r === rh - 1 ? ink : roof);
+      rect(x - 3 + inset, top - 1 - r, 1, 1, ink);
+      rect(x + w + 2 - inset, top - 1 - r, 1, 1, ink);
+    }
+    rect(x - 3, top - 1, w + 6, 1, ink);
+    // windows, door, and a striped awning on every third building (a shop)
+    const shop = i % 3 === 1;
+    for (let wx = x + 4; wx < x + w - 6; wx += 9) {
+      rect(wx - 1, top + 3, 7, 7, ink);
+      rect(wx, top + 4, 5, 5, '#9fd3ee');
+      rect(wx, top + 4, 2, 2, '#e6f6ff');
+    }
+    const dx = x + Math.floor(w / 2) - 3;
+    rect(dx - 1, 56 - 11, 8, 11, ink);
+    rect(dx, 56 - 10, 6, 10, shop ? '#5a7a3a' : '#9a5a36');
+    if (shop) {
+      for (let k = 0; k < w; k += 4) rect(x + k, top + hh - 16, 2, 4, '#e0503f');
+      for (let k = 2; k < w; k += 4) rect(x + k, top + hh - 16, 2, 4, '#fff4e0');
+      rect(x, top + hh - 12, w, 1, ink);
+    }
+    // a tree between some buildings
+    if (rnd() < 0.45) {
+      const tx = x + w + 1;
+      rect(tx + 1, 46, 2, 10, '#6e4a2c');
+      rect(tx - 3, 37, 10, 10, ink);
+      rect(tx - 2, 38, 8, 8, '#5fae45');
+      rect(tx - 1, 39, 3, 2, '#8fd06a');
+    }
+    x += w + 4;
+    i++;
+  }
+  // street lamps on the promenade
+  for (let lx = 14; lx < W; lx += 46) {
+    rect(lx, 46, 1, 18, ink);
+    rect(lx - 2, 44, 5, 3, ink);
+    rect(lx - 1, 45, 3, 1, '#ffe9a8');
+  }
+  return cv;
 }
 /** One line describing a save slot. */
 function slotSummary(st) {

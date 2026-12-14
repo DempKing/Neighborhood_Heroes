@@ -108,6 +108,101 @@ function frameImage(sp, view, step) {
   return e;
 }
 
+// Pixel sprites: each frame is shrunk to its on-screen size in art pixels, its
+// edge is made hard, and it gets a one-pixel dark outline, like hand-made pixel art.
+const OUTLINE = [42, 30, 26];
+const pixCache = new WeakMap();
+/** A crisp, outlined copy of a sprite image at w x h art pixels (plus a 1px border). */
+export function pixelSprite(src, w, h) {
+  let m = pixCache.get(src);
+  if (!m) {
+    m = new Map();
+    pixCache.set(src, m);
+  }
+  const key = `${w}x${h}`;
+  let cv = m.get(key);
+  if (cv) return cv;
+  cv = document.createElement('canvas');
+  cv.width = w + 2;
+  cv.height = h + 2;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(src, 1, 1, w, h);
+  const W = cv.width;
+  const H = cv.height;
+  const im = c.getImageData(0, 0, W, H);
+  const d = im.data;
+  const solid = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const a = d[i * 4 + 3];
+    if (a >= 100) {
+      solid[i] = 1;
+      d[i * 4 + 3] = 255;
+    } else d[i * 4 + 3] = 0;
+  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (solid[i]) continue;
+      if (
+        (x > 0 && solid[i - 1]) ||
+        (x < W - 1 && solid[i + 1]) ||
+        (y > 0 && solid[i - W]) ||
+        (y < H - 1 && solid[i + W])
+      ) {
+        d[i * 4] = OUTLINE[0];
+        d[i * 4 + 1] = OUTLINE[1];
+        d[i * 4 + 2] = OUTLINE[2];
+        d[i * 4 + 3] = 255;
+      }
+    }
+  c.putImageData(im, 0, 0);
+  m.set(key, cv);
+  if (m.size > 24) m.delete(m.keys().next().value);
+  return cv;
+}
+/**
+ * Draws an image into the world box (x, y, w, h in screen meters) as a pixel sprite
+ * snapped to the art-pixel grid. Falls back to a plain draw when the view is too
+ * close up for pixel art (big previews).
+ */
+export function drawPixel(ctx, img, x, y, w, h, mirror = false) {
+  const T = ctx.getTransform();
+  const pw = Math.round(w * T.a);
+  const ph = Math.round(h * T.d);
+  if (pw < 2 || ph < 2) return;
+  if (ph > 260 || T.b || T.c) {
+    if (mirror) {
+      ctx.save();
+      ctx.translate(x + w / 2, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, y, w, h);
+      ctx.restore();
+    } else ctx.drawImage(img, x, y, w, h);
+    return;
+  }
+  const spr = pixelSprite(img, pw, ph);
+  const dx = Math.round(x * T.a + T.e) - 1;
+  const dy = Math.round(y * T.d + T.f) - 1;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  if (mirror) {
+    ctx.translate(dx * 2 + spr.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(spr, dx, dy);
+  ctx.restore();
+}
+/** A pixel-art ground shadow: a flat ellipse with hard edges. */
+function shadow(ctx, X, Y) {
+  ctx.fillStyle = 'rgba(40,24,10,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(X, Y, 0.34, 0.12, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 const renderCache = new Map();
 /** A kid's polished 2D render (view = 'front' | 'back'), or null if they don't have one. */
 export function renderImage(id, view = 'front') {
@@ -180,11 +275,7 @@ export class Character {
     const Wd = H * (400 / 720);
     const sit = this.anim === 'sit';
     ctx.globalAlpha = alpha;
-    // soft ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.beginPath();
-    ctx.ellipse(X, Y, 0.36, 0.13, 0, 0, Math.PI * 2);
-    ctx.fill();
+    shadow(ctx, X, Y);
     const sq = this.anim === 'cheer' ? 1 + Math.sin(this.t * 14) * 0.02 : 1;
     // big on screen (creator close-up): draw the crisp vector art; otherwise the cached bitmap
     const src = H / px > BMP_H * 0.9 ? e.img : e.bmp;
@@ -195,9 +286,9 @@ export class Character {
       ctx.beginPath();
       ctx.rect(X - Wd, top - 1, Wd * 2, H * 0.62 + 1);
       ctx.clip();
-      ctx.drawImage(src, X - Wd / 2, top, Wd, H * sq);
+      drawPixel(ctx, src, X - Wd / 2, top, Wd, H * sq);
       ctx.restore();
-    } else ctx.drawImage(src, X - Wd / 2, top, Wd, H * sq);
+    } else drawPixel(ctx, src, X - Wd / 2, top, Wd, H * sq);
     ctx.globalAlpha = 1;
   }
 
@@ -215,20 +306,16 @@ export class Character {
     const sit = this.anim === 'sit';
     const sq = this.anim === 'cheer' ? 1 + Math.sin(this.t * 14) * 0.02 : 1;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.beginPath();
-    ctx.ellipse(X, Y, 0.36, 0.13, 0, 0, Math.PI * 2);
-    ctx.fill();
+    shadow(ctx, X, Y);
     ctx.save();
-    ctx.translate(X, Y - lift + (sit ? 0.34 + H * 0.22 : 0)); // renders fill their frame, so seated ones sink lower
-    if (moving) ctx.rotate(ph * 0.06);
-    if (Math.sin(r.rotation.y) < -0.3) ctx.scale(-1, 1); // heading left: mirror
+    const baseY = Y - lift + (sit ? 0.34 + H * 0.22 : 0); // renders fill their frame, so seated ones sink lower
     if (sit) {
       ctx.beginPath();
-      ctx.rect(-Wd, -H * sq - 1, Wd * 2, H * 0.5 + 1);
+      ctx.rect(X - Wd, baseY - H * sq - 1, Wd * 2, H * 0.5 + 1);
       ctx.clip();
     }
-    ctx.drawImage(img, -Wd / 2, -H * sq, Wd, H * sq);
+    // pixel art doesn't rotate: walking bobs (above) instead of swaying
+    drawPixel(ctx, img, X - Wd / 2, baseY - H * sq, Wd, H * sq, Math.sin(r.rotation.y) < -0.3);
     ctx.restore();
     ctx.globalAlpha = 1;
     return true;

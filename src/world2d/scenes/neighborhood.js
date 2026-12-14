@@ -41,42 +41,71 @@ const HOOD_STYLE = {
     brick: true,
   },
 };
+// Every street is one-sided, like a classic 2D town: the houses line the far
+// (north) side of the road and face the camera, and the near side is an open
+// waterfront promenade with benches and lamps along the creek.
+const LOT = 13; // meters between house centers
+const LOT_BIG = 16;
+const ROW_Z = -13.8; // house row, close behind the sidewalk
+const WALK_N = -5.75; // north edge of the north sidewalk
 export function buildNeighborhood(hoodId, residents, opts = {}) {
   const st = HOOD_STYLE[hoodId];
-  const sc = base({ minX: -74, maxX: 86, minZ: -38, maxZ: 30 });
-  const b = sc.b;
   const rng = mulberry32(hashString(hoodId));
-  ground(sc, 6, -4, 190, 90);
-  road(b, 2, 0, 150, 7);
-  for (const sd of [-1, 1]) sidewalk(b, 2, sd * 4.75, 150, 2);
+  const nHouses = st.apts ? 4 : Math.min(20, Math.max(12, residents.length + (opts.playerHome ? 1 : 0)));
+  const lot = st.apts ? 32 : st.big ? LOT_BIG : LOT;
+  const x0 = -58;
+  const xEnd = x0 + (nHouses - 1) * lot; // last house
+  const culX = xEnd + 24; // cul-de-sac at the far end
+  const len = culX - -72; // road from the west edge to the cul-de-sac
+  const midX = (-72 + culX) / 2;
+  const sc = base({ minX: -74, maxX: culX + 12, minZ: -38, maxZ: 30 });
+  const b = sc.b;
+  ground(sc, midX, -4, len + 40, 90);
+  road(b, midX, 0, len, 7);
+  for (const sd of [-1, 1]) sidewalk(b, midX, sd * 4.75, len, 2);
   // cul-de-sac
-  b.cyl(10, 10, 0.05, '#55585e', 80, 0, 0, { mat: 'asphalt' });
-  b.cyl(3, 3, 0.18, '#83c35a', 80, 0, 0, { mat: 'grass' });
-  P.tree(b, 80, 0, 0.9, st.tree);
-  zone(sc, 'cul-de-sac', 80, 0, 12, 12);
-  // creek with a little bridge
-  b.box(170, 0.06, 4.5, '#3f8cc4', 6, -0.1, -31, { mat: 'water' });
-  b.box(170, 0.04, 6.5, '#9c8f74', 6, -0.12, -31, { mat: 'dirt' });
+  b.cyl(10, 10, 0.05, '#55585e', culX, 0, 0, { mat: 'asphalt' });
+  b.cyl(3, 3, 0.18, '#83c35a', culX, 0, 0, { mat: 'grass' });
+  P.tree(b, culX, 0, 0.9, st.tree);
+  zone(sc, 'cul-de-sac', culX, 0, 12, 12);
+  // the waterfront: a paved promenade, a low railing and the creek, with a little bridge
+  const CZ = 12; // creek center
+  b.box(len + 40, 0.12, 1.9, '#dcc3a1', midX, 0, 6.7, { mat: 'paving' });
+  b.box(len + 40, 0.05, 8, '#4f9fd4', midX, 0.01, CZ, { mat: 'water' });
+  b.box(len + 40, 0.03, 9.4, '#b59f7c', midX, 0, CZ, { mat: 'dirt' });
   sc.colliders.push(
-    { minX: -80, maxX: -3, minZ: -33.5, maxZ: -28.5 },
-    { minX: 3, maxX: 92, minZ: -33.5, maxZ: -28.5 },
+    { minX: -90, maxX: -3, minZ: 7.6, maxZ: CZ + 4.7 },
+    { minX: 3, maxX: culX + 30, minZ: 7.6, maxZ: CZ + 4.7 },
   );
-  b.box(5, 0.3, 6, '#8d5a3b', 0, 0.05, -31, { mat: 'wood' });
-  for (const sd of [-2.4, 2.4]) {
-    b.box(0.12, 0.9, 6, '#6e4a2c', sd, 0.35, -31, { mat: 'wood' });
+  b.box(5, 0.3, 10, '#8d5a3b', 0, 0.05, CZ, { mat: 'wood' });
+  for (const sd of [-2.4, 2.4]) b.box(0.12, 0.9, 10, '#6e4a2c', sd, 0.35, CZ, { mat: 'wood' });
+  // railing along the water, with a gap for the bridge
+  P.fence(b, -76, 7.55, -3, 7.55, '#f4ead5', 0.8);
+  P.fence(b, 3, 7.55, culX - 12, 7.55, '#f4ead5', 0.8);
+  for (let i = 0; i < 24; i++)
+    b.sphere(
+      0.35 + rng() * 0.4,
+      '#8f948c',
+      -60 + rng() * (len - 20),
+      0.0,
+      CZ + 4 + rng() * 0.6,
+      [1.3, 0.55, 1],
+      {
+        low: true,
+        mat: 'concrete',
+      },
+    );
+  for (let x = -50; x < culX - 16; x += 26) {
+    P.bench(b, x, 6.9, Math.PI);
+    if (rng() < 0.6) P.tree(b, x + 13, 6.9, 0.8 + rng() * 0.3, st.tree);
   }
-  for (let i = 0; i < 18; i++)
-    b.sphere(0.35 + rng() * 0.4, '#8f948c', -60 + rng() * 140, 0.0, -28.4 - rng() * 0.6, [1.3, 0.55, 1], {
-      low: true,
-      mat: 'concrete',
-    });
-  zone(sc, 'creek', 10, -26.5, 30, 3);
+  zone(sc, 'creek', 10, 6.6, 30, 1);
   if (opts.tire) {
-    act(sc, 'tire', 18, -26.8, 'An old tire! (take it)');
+    act(sc, 'tire', 18, 6.8, 'An old tire! (take it)');
     b.add(
       new THREE.TorusGeometry(0.45, 0.18, 10, 20),
       '#1d1d1d',
-      [18, 0.2, -26.8],
+      [18, 0.2, 6.8],
       [Math.PI / 2, 0, 0],
       [1, 1, 1],
       null,
@@ -87,10 +116,10 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
   const houses = [];
   if (st.apts) {
     const blocks = {
-      'Building A': [-44, -16],
-      'Building B': [-12, -16],
-      'Building C': [20, -16],
-      'Building D': [52, -16],
+      'Building A': [x0, ROW_Z],
+      'Building B': [x0 + lot, ROW_Z],
+      'Building C': [x0 + lot * 2, ROW_Z],
+      'Building D': [x0 + lot * 3, ROW_Z],
     };
     for (const [name, [x, z]] of Object.entries(blocks)) {
       P.apartment(b, x, z, {
@@ -105,35 +134,24 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
         face: 1,
         door: { x, z: z + 6 },
         porch: { x, z: z + 5.4 },
-        lawn: { x, z: z + 8.2, w: 12, d: 3 },
+        lawn: { x, z: z + 6.8, w: 12, d: 2 },
       });
-      P.bench(b, x - 4.5, z + 8, 0);
+      P.bench(b, x - 4.5, z + 7.2, 0);
       P.bush(b, x + 5, z + 5.6);
       P.bush(b, x - 6, z + 5.6);
     }
-    b.box(30, 0.08, 14, '#55585e', 40, 0, 15, { mat: 'asphalt' });
-    P.car(b, 32, 14, Math.PI / 2, '#f4a261');
-    P.car(b, 44, 17, Math.PI / 2, '#457b9d');
-    P.swingSet(b, -20, 16);
-    P.slide(b, -10, 14);
-    b.box(18, 0.06, 10, '#c9b38f', -15, 0, 15, { mat: 'dirt' });
-    zone(sc, 'driveway hoop', -6, 12, 6, 4);
-    sc.grass.push({ x: 2, z: -10, w: 140, d: 5 }, { x: 0, z: 22, w: 120, d: 10 });
+    // residents park along the curb; the playground sits in the gap between buildings
+    P.car(b, x0 + lot * 0.5, 2.1, Math.PI / 2, '#f4a261');
+    P.car(b, x0 + lot * 2.5, 2.1, Math.PI / 2, '#457b9d');
+    const pg = x0 + lot * 1.5;
+    b.box(12, 0.06, 7, '#c9b38f', pg, 0, ROW_Z + 2, { mat: 'dirt' });
+    P.swingSet(b, pg - 3, ROW_Z + 1);
+    P.slide(b, pg + 3, ROW_Z + 3);
+    zone(sc, 'driveway hoop', pg, -7.5, 6, 3);
+    sc.grass.push({ x: midX, z: -10, w: len, d: 5 });
   } else {
-    const n = Math.max(12, residents.length + (opts.playerHome ? 1 : 0));
     const slots = [];
-    for (let i = 0; i < n && i < 20; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      // Every house faces the camera (south), like a classic 2D town: the north row
-      // fronts the street; the south row turns its back to the street and is
-      // reached by a side walkway.
-      slots.push({
-        x: -58 + Math.floor(i / 2) * 14,
-        z: side < 0 ? -16 : 16 + (st.big ? 3 : 1.5),
-        face: 1,
-        toStreet: side < 0 ? 1 : -1,
-      }); // south row set back so its roofs clear the sidewalk
-    }
+    for (let i = 0; i < nHouses; i++) slots.push({ x: x0 + i * lot, z: ROW_Z, face: 1, toStreet: 1 });
     const assign = [];
     if (opts.playerHome) assign.push({ address: 'Your house', you: true });
     for (const r of residents) assign.push(r);
@@ -157,56 +175,18 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
         garage,
       });
       const frontZ = s.z + s.face * (3.5 * big);
-      const st2 = s.toStreet; // which way the street is (+1 = south)
-      const fronting = st2 === s.face; // front yard on the street side?
-      const lawn = { x: s.x, z: frontZ + s.face * 5.8 + s.face * 0 - s.face * 2.6, w: 10, d: 4.2 };
-      const walkEdge = st2 > 0 ? 4.75 + 1 : -4.75 - 1; // street-side edge of the sidewalk
-      let drop = h.porch;
-      if (fronting)
-        b.box(
-          1.3,
-          0.06,
-          Math.abs(s.z + s.face * 5.75 - frontZ) - 2,
-          '#cfcac0',
-          h.door.x,
-          0,
-          (frontZ + s.face * 1.6 + s.z + s.face * 5.75) / 2,
-          { mat: 'concrete' },
-        );
-      else {
-        // side walkway from the sidewalk around to the front door
-        const sideX = s.x + (garage ? -garage : 1) * (4.2 * big + 0.9);
-        const zEnd = h.door.z + s.face * 0.2;
-        b.box(1.2, 0.06, Math.abs(zEnd - walkEdge), '#cfcac0', sideX, 0, (zEnd + walkEdge) / 2, {
-          mat: 'concrete',
-        });
-        b.box(Math.abs(sideX - h.door.x) + 1.2, 0.06, 1.2, '#cfcac0', (sideX + h.door.x) / 2, 0, h.door.z, {
-          mat: 'concrete',
-        });
-        // the backyard faces the street, behind a fence with a gap for the walkway
-        const fz = s.z - s.face * (3.5 * big + 1.2);
-        const col = st.big ? '#2b2d42' : '#f4ead5';
-        const x0 = s.x - 6.5;
-        const x1 = s.x + 6.5;
-        if (sideX - 0.9 > x0) P.fence(b, x0, fz, sideX - 0.9, fz, col, 0.9);
-        if (sideX + 0.9 < x1) P.fence(b, sideX + 0.9, fz, x1, fz, col, 0.9);
-        drop = { x: sideX, z: walkEdge + st2 * -1.2 }; // papers land on the walkway by the sidewalk
-      }
-      const mail = { x: s.x + 3.6, z: s.z + st2 * 10.6 };
+      const st2 = s.toStreet; // the street is south (+1) of every house
+      const lawn = { x: s.x, z: frontZ + 2.6, w: 10, d: 3.6 };
+      b.box(1.3, 0.06, WALK_N - frontZ - 1.2, '#dcc3a1', h.door.x, 0, (frontZ + 1.2 + WALK_N) / 2, {
+        mat: 'paving',
+      });
+      const mail = { x: s.x + 3.6, z: WALK_N + 0.35 };
       P.mailbox(b, mail.x, mail.z);
       if (rng() < 0.7)
-        P.tree(b, s.x - 4.3, s.z + st2 * 8.6, 0.95 + rng() * 0.35, st.tree + (rng() < 0.3 ? 1 : 0));
+        P.tree(b, s.x - 4.3, WALK_N - 1.9, 0.95 + rng() * 0.35, st.tree + (rng() < 0.3 ? 1 : 0));
       for (let k = 0; k < 3; k++) P.bush(b, s.x + 1.2 + k * 1.1, frontZ + s.face * 0.7, 0.7);
-      if (fronting && rng() < 0.5)
-        P.fence(
-          b,
-          s.x - 5,
-          s.z + st2 * 11.4,
-          s.x - 1.5,
-          s.z + st2 * 11.4,
-          st.big ? '#2b2d42' : '#f4ead5',
-          0.9,
-        );
+      if (rng() < 0.5)
+        P.fence(b, s.x - 5, WALK_N - 0.4, s.x - 1.5, WALK_N - 0.4, st.big ? '#2b2d42' : '#f4ead5', 0.9);
       const number = a.you ? 'HOME' : String(a.address).split(' ')[0];
       P.addSign(sc.group, number, mail.x, 1.62, mail.z + st2 * 0.27, 0.55, st2 > 0 ? 0 : Math.PI, {
         bg: '#ffffff',
@@ -220,7 +200,7 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
         toStreet: st2,
         door: h.door,
         porch: h.porch,
-        drop,
+        drop: h.porch,
         mail,
         windows: h.windows,
         lawn,
@@ -264,8 +244,8 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
       P.addSign(sc.group, 'OLD TOWN', -66, 9.4, -10.35, 2.6, 0, { bg: '#3d2b26', color: '#ffd166' });
     }
   }
-  for (let i = -6; i <= 7; i++) P.streetLamp(b, i * 12 + 4, i % 2 ? 5.9 : -5.9);
-  zone(sc, 'street', 0, 0, 90, 8);
+  for (let x = -68; x < culX - 10; x += 13) P.streetLamp(b, x, 5.9);
+  zone(sc, 'street', midX, 0, len / 2, 8);
   act(sc, 'lemonade', -8, 6.7, 'Set up lemonade stand here', { face: -1, walkZ: 4.75 });
   act(sc, 'exit', -70, 0, 'Leave (Town Map)', {}, 2.6);
   if (opts.paperRoute) act(sc, 'paper', -60, -4.8, 'Start paper route');
@@ -288,5 +268,5 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
         },
       ]
     : [];
-  return finish(sc, [{ minX: -80, maxX: 92, minZ: -6, maxZ: 6 }, ...avoidLawn]);
+  return finish(sc, [{ minX: -80, maxX: culX + 12, minZ: -6, maxZ: 10 }, ...avoidLawn]);
 }

@@ -24,7 +24,7 @@ export function drawTile(engine, tx, ty, tppm) {
     const d = engine._live(it);
     if (!d) continue;
     drawItem(c, d, px, it.grp && engine.faded.has(it.grp) ? 0.32 : 1);
-    if (it.flat && it.mat === 'grass' && !engine.areaState.focus && tppm >= 24)
+    if (it.flat && it.mat === 'grass' && !engine.areaState.focus && tppm >= 12)
       drawGrass(engine, c, it, rect, px);
   }
   t = cv;
@@ -65,36 +65,39 @@ export function drawGrass(engine, c, g, rect, px) {
 export function render(engine) {
   const ctx = engine.ctx;
   const v = engine.view;
-  const dpr = engine.dpr;
+  const dpr = engine.dpr; // art pixels per CSS pixel
   const focus = engine.areaState.focus;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = focus ? '#141821' : '#6aa555';
+  ctx.fillStyle = focus ? '#1c1714' : '#7bab4f';
   ctx.fillRect(0, 0, engine.canvas.width, engine.canvas.height);
   const ox = engine._ox();
   const oy = engine._oy();
-  const toPx = (X, Y) => [(ox + (X - v.x) * v.ppm) * dpr, (oy + (Y - v.y) * v.ppm) * dpr];
+  // Pixel art: a whole number of art pixels per meter, and the camera snapped to
+  // the art-pixel grid, so cached tiles land 1:1 on the canvas and never shimmer.
+  const A = Math.max(4, Math.round(v.ppm * dpr));
+  const OX = Math.round(ox * dpr - v.x * A);
+  const OY = Math.round(oy * dpr - v.y * A);
+  const ppm = A / dpr;
+  engine.drawnView = { x: (ox * dpr - OX) / A, y: (oy * dpr - OY) / A, ppm };
   // visible screen-meter rect
-  const X0 = v.x - ox / v.ppm;
-  const X1 = v.x + (engine.w - ox) / v.ppm;
-  const Y0 = v.y - oy / v.ppm;
-  const Y1 = v.y + (engine.h - oy) / v.ppm;
-  ctx.imageSmoothingEnabled = true;
-  // tile resolution follows the zoom (power of two, 8..128 px/m)
-  const tppm = Math.max(8, Math.min(128, 2 ** Math.ceil(Math.log2(Math.max(1, v.ppm * dpr * 0.9)))));
+  const X0 = -OX / A;
+  const X1 = (engine.canvas.width - OX) / A;
+  const Y0 = -OY / A;
+  const Y1 = (engine.canvas.height - OY) / A;
+  ctx.imageSmoothingEnabled = false;
+  const tppm = A;
   const TILE = TILE_PX / tppm;
   for (let ty = Math.floor(Y0 / TILE); ty <= Math.floor(Y1 / TILE); ty++) {
     for (let tx = Math.floor(X0 / TILE); tx <= Math.floor(X1 / TILE); tx++) {
       const img = drawTile(engine, tx, ty, tppm);
-      const [px0, py0] = toPx(tx * TILE, ty * TILE);
-      const sz = TILE * v.ppm * dpr;
-      ctx.drawImage(img, px0, py0, sz + 0.6, sz + 0.6);
+      ctx.drawImage(img, OX + tx * TILE_PX, OY + ty * TILE_PX);
     }
   }
-  // world-space drawing transform (screen meters -> device pixels)
-  const S = v.ppm * dpr;
-  const setWorld = () => ctx.setTransform(S, 0, 0, S, (ox - v.x * v.ppm) * dpr, (oy - v.y * v.ppm) * dpr);
+  // world-space drawing transform (screen meters -> art pixels)
+  const setWorld = () => ctx.setTransform(A, 0, 0, A, OX, OY);
   setWorld();
-  const px = 1 / v.ppm;
+  ctx.imageSmoothingEnabled = true;
+  const px = 1 / A; // one art pixel, in screen meters
   // markers on the ground
   if (engine.moveMarker) {
     const m = engine.moveMarker;
@@ -171,8 +174,13 @@ export function render(engine) {
       ctx.restore();
     }
   }
-  // name tags and labels on top
-  for (const n of engine.npcs.values()) if (n.showTag) drawTag(engine, ctx, n, px);
+  // name tags on the sharp layer on top
+  const tc = engine.tagCtx;
+  const k = engine.uiDpr / dpr; // tag-layer pixels per art pixel
+  tc.setTransform(1, 0, 0, 1, 0, 0);
+  tc.clearRect(0, 0, engine.tagCanvas.width, engine.tagCanvas.height);
+  tc.setTransform(A * k, 0, 0, A * k, OX * k, OY * k);
+  for (const n of engine.npcs.values()) if (n.showTag) drawTag(engine, tc, n, 1 / ppm);
   // time of day tint (outdoors)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const tint = !focus && sceneTint(engine);

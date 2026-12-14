@@ -1,163 +1,197 @@
 // Surface patterns painted over flat-shaded faces so materials read at a
-// glance: shingles, bricks, siding, planks, tiles, carpet, asphalt, slabs.
-// Each is a small tile drawn once and laid over faces in world scale.
-const PPM = 64; // pattern pixels per meter
+// glance: roof tiles, bricks, siding, planks, floor tiles, carpet, asphalt,
+// paving, slabs, water. They are pixel art: each is a small tile drawn at the
+// view's art scale (k art pixels per meter) with 1-pixel lines, so it lands
+// exactly on the pixel grid of the world it is laid over.
 const cache = new Map();
 
-/** A canvas pattern drawn by `draw`. */
-function make(w, h, draw) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  return cv;
+/** A seeded random generator for speckles (the same every time). */
+function rand(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/** Pattern definitions (stripes, plaid, polka dots...). */
+/** A pattern tile `wm` x `hm` meters at k pixels per meter, drawn by `draw`. */
+function make(wm, hm, k, draw) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(2, Math.round(wm * k));
+  cv.height = Math.max(2, Math.round(hm * k));
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  draw(c, cv.width, cv.height, k);
+  return cv;
+}
+const ink = (a) => `rgba(40,22,12,${a})`;
+const lit = (a) => `rgba(255,246,222,${a})`;
+const hline = (c, y, x0, x1, col) => {
+  c.fillStyle = col;
+  c.fillRect(Math.round(x0), Math.round(y), Math.max(1, Math.round(x1 - x0)), 1);
+};
+const vline = (c, x, y0, y1, col) => {
+  c.fillStyle = col;
+  c.fillRect(Math.round(x), Math.round(y0), 1, Math.max(1, Math.round(y1 - y0)));
+};
+/** Single-pixel speckles. */
+function speckle(c, w, h, n, seed, cols) {
+  const r = rand(seed);
+  for (let i = 0; i < n; i++) {
+    c.fillStyle = cols[i % cols.length];
+    c.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1);
+  }
+}
+
+/** Pattern definitions: (k) -> canvas. */
 const DEFS = {
-  shingle: () =>
-    make(64, 44, (c, w, h) => {
-      c.strokeStyle = 'rgba(0,0,0,0.28)';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(0, h / 2);
-      c.lineTo(w, h / 2);
-      c.moveTo(0, h - 1);
-      c.lineTo(w, h - 1);
-      c.moveTo(w / 4, 0);
-      c.lineTo(w / 4, h / 2);
-      c.moveTo((3 * w) / 4, h / 2);
-      c.lineTo((3 * w) / 4, h);
-      c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.07)';
-      c.fillRect(0, 2, w, 5);
-      c.fillRect(0, h / 2 + 2, w, 5);
-    }),
-  brick: () =>
-    make(58, 26, (c, w, h) => {
-      c.strokeStyle = 'rgba(255,240,225,0.45)';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(0, 1);
-      c.lineTo(w, 1);
-      c.moveTo(0, h / 2 + 1);
-      c.lineTo(w, h / 2 + 1);
-      c.moveTo(1, 0);
-      c.lineTo(1, h / 2);
-      c.moveTo(w / 2 + 1, h / 2);
-      c.lineTo(w / 2 + 1, h);
-      c.stroke();
-      c.fillStyle = 'rgba(0,0,0,0.06)';
-      c.fillRect(4, 4, 20, 7);
-      c.fillRect(w / 2 + 6, h / 2 + 4, 18, 7);
-    }),
-  siding: () =>
-    make(64, 15, (c, w, h) => {
-      c.fillStyle = 'rgba(0,0,0,0.13)';
-      c.fillRect(0, h - 3, w, 3);
-      c.fillStyle = 'rgba(255,255,255,0.12)';
-      c.fillRect(0, 0, w, 2);
-    }),
-  wood: () =>
-    make(128, 32, (c, w, h) => {
-      c.strokeStyle = 'rgba(60,30,10,0.22)';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(0, h / 2);
-      c.lineTo(w, h / 2);
-      c.moveTo(0, h - 0.5);
-      c.lineTo(w, h - 0.5);
-      c.moveTo(40, 0);
-      c.lineTo(40, h / 2);
-      c.moveTo(100, h / 2);
-      c.lineTo(100, h);
-      c.stroke();
-      c.strokeStyle = 'rgba(60,30,10,0.08)';
-      c.beginPath();
-      c.moveTo(6, 6);
-      c.bezierCurveTo(30, 3, 60, 9, 90, 6);
-      c.moveTo(20, h / 2 + 7);
-      c.bezierCurveTo(50, h / 2 + 4, 80, h / 2 + 10, 120, h / 2 + 7);
-      c.stroke();
-    }),
-  tile: () =>
-    make(38, 38, (c, w, h) => {
-      c.strokeStyle = 'rgba(0,0,0,0.14)';
-      c.lineWidth = 2;
-      c.strokeRect(1, 1, w, h);
-      c.fillStyle = 'rgba(255,255,255,0.08)';
-      c.fillRect(4, 4, 10, 10);
-    }),
-  checker: () =>
-    make(64, 64, (c, w, h) => {
-      c.fillStyle = 'rgba(0,0,0,0.14)';
-      c.fillRect(0, 0, w / 2, h / 2);
-      c.fillRect(w / 2, h / 2, w / 2, h / 2);
-    }),
-  carpet: () =>
-    make(32, 32, (c, w, h) => {
-      for (let i = 0; i < 70; i++) {
-        c.fillStyle = i % 2 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
-        c.fillRect((i * 37) % w, (i * 53) % h, 2, 2);
+  // roof tiles: rows with a dark lower lip and staggered joints
+  shingle: (k) =>
+    make(1.1, 0.64, k, (c, w, h) => {
+      const row = h / 2;
+      for (let r = 0; r < 2; r++) {
+        const y = r * row;
+        hline(c, y + row - 1, 0, w, ink(0.34));
+        hline(c, y, 0, w, lit(0.14));
+        const off = r ? w / 4 : (3 * w) / 4;
+        vline(c, off, y + 1, y + row - 1, ink(0.22));
+        vline(c, (off + w / 2) % w, y + 1, y + row - 1, ink(0.22));
       }
     }),
-  asphalt: () =>
-    make(48, 48, (c, w, h) => {
-      for (let i = 0; i < 60; i++) {
-        c.fillStyle = i % 3 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.1)';
-        c.fillRect((i * 29) % w, (i * 41) % h, 2, 2);
+  brick: (k) =>
+    make(0.84, 0.32, k, (c, w, h) => {
+      const row = h / 2;
+      hline(c, 0, 0, w, lit(0.4));
+      hline(c, row, 0, w, lit(0.4));
+      vline(c, 0, 0, row, lit(0.4));
+      vline(c, w / 2, 0, row, lit(0.4));
+      vline(c, w / 4, row, h, lit(0.4));
+      vline(c, (3 * w) / 4, row, h, lit(0.4));
+      c.fillStyle = ink(0.1);
+      c.fillRect(1, 1, Math.round(w / 2) - 1, Math.round(row) - 1);
+      c.fillStyle = ink(0.16);
+      c.fillRect(1, Math.round(row) - 1, Math.round(w / 2) - 1, 1);
+      c.fillRect(Math.round(w / 2) + 1, Math.round(row) - 1, Math.round(w / 2) - 1, 1);
+    }),
+  siding: (k) =>
+    make(1, 0.24, k, (c, w, h) => {
+      hline(c, h - 1, 0, w, ink(0.24));
+      hline(c, 0, 0, w, lit(0.16));
+    }),
+  // floor boards: long planks with staggered butt joints and a little grain
+  wood: (k) =>
+    make(2.4, 0.56, k, (c, w, h) => {
+      const row = h / 2;
+      hline(c, row - 1, 0, w, ink(0.32));
+      hline(c, h - 1, 0, w, ink(0.32));
+      hline(c, 0, 0, w, lit(0.1));
+      hline(c, row, 0, w, lit(0.1));
+      vline(c, w * 0.3, 0, row - 1, ink(0.3));
+      vline(c, w * 0.8, row, h - 1, ink(0.3));
+      const r = rand(11);
+      for (let i = 0; i < 10; i++) {
+        const y = Math.floor(r() * (h - 2)) + 1;
+        if (y === Math.round(row) - 1 || y === Math.round(row)) continue;
+        hline(c, y, r() * w, r() * w * 0.15 + 2, ink(0.1));
       }
     }),
-  concrete: () =>
-    make(96, 96, (c, w, h) => {
-      c.strokeStyle = 'rgba(0,0,0,0.12)';
-      c.lineWidth = 2;
-      c.strokeRect(1, 1, w, h);
-      for (let i = 0; i < 20; i++) {
-        c.fillStyle = 'rgba(0,0,0,0.05)';
-        c.fillRect((i * 31) % w, (i * 47) % h, 2, 2);
+  tile: (k) =>
+    make(0.5, 0.5, k, (c, w, h) => {
+      hline(c, 0, 0, w, lit(0.4));
+      vline(c, 0, 0, h, lit(0.4));
+      hline(c, h - 1, 1, w, ink(0.1));
+      vline(c, w - 1, 1, h, ink(0.1));
+      c.fillStyle = lit(0.12);
+      c.fillRect(2, 2, 2, 1);
+    }),
+  checker: (k) =>
+    make(1, 1, k, (c, w, h) => {
+      c.fillStyle = ink(0.16);
+      c.fillRect(0, 0, Math.round(w / 2), Math.round(h / 2));
+      c.fillRect(Math.round(w / 2), Math.round(h / 2), w, h);
+    }),
+  carpet: (k) =>
+    make(0.5, 0.5, k, (c, w, h) => {
+      for (let y = 0; y < h; y += 2)
+        for (let x = (y / 2) % 2 ? 1 : 0; x < w; x += 3) {
+          c.fillStyle = (x + y) % 4 ? ink(0.06) : lit(0.07);
+          c.fillRect(x, y, 1, 1);
+        }
+    }),
+  asphalt: (k) =>
+    make(1, 1, k, (c, w, h) => {
+      speckle(c, w, h, Math.round(w * h * 0.06), 3, [ink(0.22), lit(0.12), ink(0.14)]);
+    }),
+  concrete: (k) =>
+    make(1.5, 1.5, k, (c, w, h) => {
+      hline(c, 0, 0, w, ink(0.16));
+      vline(c, 0, 0, h, ink(0.16));
+      hline(c, 1, 1, w, lit(0.16));
+      speckle(c, w, h, Math.round(w * h * 0.012), 5, [ink(0.08), lit(0.1)]);
+    }),
+  // warm stone paving for sidewalks and plazas
+  paving: (k) =>
+    make(1, 0.5, k, (c, w, h) => {
+      const row = h / 2;
+      hline(c, 0, 0, w, ink(0.2));
+      hline(c, row, 0, w, ink(0.2));
+      hline(c, 1, 0, w, lit(0.16));
+      hline(c, row + 1, 0, w, lit(0.16));
+      vline(c, 0, 0, row, ink(0.2));
+      vline(c, w / 2, 0, row, ink(0.2));
+      vline(c, w / 4, row, h, ink(0.2));
+      vline(c, (3 * w) / 4, row, h, ink(0.2));
+      speckle(c, w, h, Math.round(w * h * 0.02), 9, [ink(0.08), lit(0.1)]);
+    }),
+  dirt: (k) =>
+    make(1, 1, k, (c, w, h) => {
+      const r = rand(7);
+      for (let i = 0; i < Math.round(w * h * 0.025); i++) {
+        const x = Math.floor(r() * w);
+        const y = Math.floor(r() * h);
+        c.fillStyle = ink(0.2);
+        c.fillRect(x, y + 1, 2, 1);
+        c.fillStyle = lit(0.18);
+        c.fillRect(x, y, 2, 1);
       }
     }),
-  dirt: () =>
-    make(40, 40, (c, w, h) => {
-      for (let i = 0; i < 26; i++) {
-        c.fillStyle = i % 2 ? 'rgba(60,30,10,0.18)' : 'rgba(255,240,200,0.12)';
-        c.beginPath();
-        c.arc((i * 23) % w, (i * 37) % h, 1.5, 0, 6.3);
-        c.fill();
-      }
+  lockers: (k) =>
+    make(0.4, 1, k, (c, w, h) => {
+      vline(c, 0, 0, h, ink(0.36));
+      vline(c, 1, 0, h, lit(0.12));
+      for (let y = Math.round(h * 0.12); y < h * 0.34; y += 2) hline(c, y, 3, w - 3, ink(0.28));
+      c.fillStyle = ink(0.4);
+      c.fillRect(w - 4, Math.round(h * 0.5), 1, 3);
     }),
-  lockers: () =>
-    make(26, 64, (c, w, h) => {
-      c.strokeStyle = 'rgba(0,0,0,0.3)';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(1, 0);
-      c.lineTo(1, h);
-      c.stroke();
-      c.fillStyle = 'rgba(0,0,0,0.25)';
-      for (let y = 8; y < 22; y += 4) c.fillRect(6, y, 12, 1.5);
+  stucco: (k) =>
+    make(0.5, 0.5, k, (c, w, h) => {
+      speckle(c, w, h, Math.round(w * h * 0.05), 13, [ink(0.06), lit(0.09)]);
     }),
-  stucco: () =>
-    make(32, 32, (c, w, h) => {
-      for (let i = 0; i < 30; i++) {
-        c.fillStyle = i % 2 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)';
-        c.fillRect((i * 13) % w, (i * 29) % h, 3, 3);
-      }
+  // little white ripples
+  water: (k) =>
+    make(1.6, 0.8, k, (c, w, h) => {
+      hline(c, h * 0.25, w * 0.1, w * 0.3, lit(0.45));
+      hline(c, h * 0.25 + 1, w * 0.14, w * 0.22, ink(0.08));
+      hline(c, h * 0.75, w * 0.6, w * 0.82, lit(0.35));
     }),
 };
 
-/** A pattern for a material (or null), scaled to world meters. */
+/** A pattern for a material (or null), laid in world meters at the context's current scale. */
 export function patternFor(ctx, mat) {
   const def = DEFS[mat];
   if (!def) return null;
-  let e = cache.get(mat);
-  if (!e) {
-    e = { img: def() };
-    cache.set(mat, e);
+  const k = Math.max(4, Math.min(96, Math.round(Math.abs(ctx.getTransform().a)) || 24));
+  const key = `${mat}@${k}`;
+  let img = cache.get(key);
+  if (!img) {
+    img = def(k);
+    cache.set(key, img);
   }
-  const p = ctx.createPattern(e.img, 'repeat');
-  if (p && p.setTransform) p.setTransform(new DOMMatrix().scaleSelf(1 / PPM, 1 / PPM));
+  const p = ctx.createPattern(img, 'repeat');
+  if (p && p.setTransform) p.setTransform(new DOMMatrix().scaleSelf(1 / k, 1 / k));
   return p;
 }
 

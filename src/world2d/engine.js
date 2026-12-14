@@ -13,6 +13,11 @@ import { buildCharacter } from './sprites.js';
 import * as THREE from './three2d.js';
 
 export const TILE_PX = 512;
+/** Screen pixels per art pixel for a window size: about 24 art pixels per meter at the default zoom. */
+export function artPixelSize(w, h) {
+  const ppm = Math.max(34, Math.min(w, h * 1.6) / 19);
+  return Math.max(2, Math.round(ppm / 24));
+}
 // cache tile size in pixels (its world size depends on the zoom level)
 export const INK = '#2a1e1a';
 export const GRID = 8;
@@ -26,6 +31,13 @@ export class Engine {
     container.appendChild(cv);
     this.canvas = cv;
     this.ctx = cv.getContext('2d');
+    // The world is drawn at a low "art" resolution and scaled up with hard pixel
+    // edges; name tags go on a full-resolution layer on top so they stay sharp.
+    const ui = document.createElement('canvas');
+    ui.className = 'world2d-tags';
+    container.appendChild(ui);
+    this.tagCanvas = ui;
+    this.tagCtx = ui.getContext('2d');
     this.renderer = { domElement: cv };
     this.world = null;
     this.npcs = new Map();
@@ -83,11 +95,21 @@ export class Engine {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2);
-    this.canvas.width = Math.round(w * this.dpr);
-    this.canvas.height = Math.round(h * this.dpr);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    // pix = screen (CSS) pixels per art pixel. It grows with the window so the
+    // pixel art keeps about the same chunkiness on a phone and on a 4K monitor.
+    this.pix = artPixelSize(w, h);
+    this.dpr = 1 / this.pix;
+    const cw = Math.ceil(w / this.pix);
+    const ch = Math.ceil(h / this.pix);
+    this.canvas.width = cw;
+    this.canvas.height = ch;
+    this.canvas.style.width = `${cw * this.pix}px`;
+    this.canvas.style.height = `${ch * this.pix}px`;
+    this.uiDpr = Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2);
+    this.tagCanvas.width = Math.round(w * this.uiDpr);
+    this.tagCanvas.height = Math.round(h * this.uiDpr);
+    this.tagCanvas.style.width = `${w}px`;
+    this.tagCanvas.style.height = `${h}px`;
     this.w = w;
     this.h = h;
   }
@@ -283,13 +305,13 @@ export class Engine {
   /** Screen pixel -> screen-meter coordinates. */
   _toWorldScreen(cx, cy) {
     const r = this.canvas.getBoundingClientRect();
-    const v = this.view;
+    const v = this.drawnView || this.view;
     return { X: v.x + (cx - r.left - this._ox()) / v.ppm, Y: v.y + (cy - r.top - this._oy()) / v.ppm };
   }
 
   /** World position to screen position. */
   toScreen(x, y, z) {
-    const v = this.view;
+    const v = this.drawnView || this.view;
     return {
       x: this._ox() + (x - v.x) * v.ppm,
       y: this._oy() + (z * PZ - y * PY - v.y) * v.ppm,
@@ -511,38 +533,46 @@ function mulberry(id) {
 }
 /** Readable name plate: dark pill, white name, colored status dot. */
 export function nameplateCanvas(text, accent = '#adb5bd') {
-  const font = '900 64px "Nunito", "Trebuchet MS", sans-serif';
+  // a little paper tag with a chunky ink border, like the UI panels
+  const font = '700 60px "Pixelify Sans", "Nunito", "Trebuchet MS", sans-serif';
   const cv = document.createElement('canvas');
   const ctx = cv.getContext('2d');
   ctx.font = font;
-  const H = 108;
-  const dot = 22;
-  const padL = 30 + dot * 2;
-  const padR = 34;
+  const H = 100;
+  const dot = 16;
+  const padL = 26 + dot * 2;
+  const padR = 28;
   cv.width = Math.ceil(ctx.measureText(text).width) + padL + padR;
-  cv.height = H;
-  ctx.font = font;
-  ctx.fillStyle = 'rgba(22,26,36,0.92)';
-  const r = (H - 10) / 2;
-  ctx.beginPath();
-  ctx.moveTo(5 + r, 5);
-  ctx.arcTo(cv.width - 5, 5, cv.width - 5, H - 5, r);
-  ctx.arcTo(cv.width - 5, H - 5, 5, H - 5, r);
-  ctx.arcTo(5, H - 5, 5, 5, r);
-  ctx.arcTo(5, 5, cv.width - 5, 5, r);
-  ctx.closePath();
+  cv.height = H + 8;
+  const box = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  };
+  ctx.fillStyle = INK; // hard drop shadow
+  box(4, 12, cv.width - 8, H - 8, 16);
   ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  box(4, 4, cv.width - 8, H - 8, 16);
+  ctx.fillStyle = '#fbf0d9';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = INK;
   ctx.stroke();
+  ctx.fillStyle = '#f0dcb4';
+  ctx.fillRect(12, H - 22, cv.width - 24, 6);
   ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.arc(26 + dot, H / 2, dot, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(22, H / 2 - dot, dot * 2, dot * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeRect(22, H / 2 - dot, dot * 2, dot * 2);
+  ctx.font = font;
+  ctx.fillStyle = INK;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, padL, H / 2 + 4);
+  ctx.fillText(text, padL, H / 2 + 2);
   return cv;
 }
 export function disposeTree() {}

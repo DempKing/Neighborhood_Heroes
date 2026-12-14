@@ -11,6 +11,10 @@ const r = (...p) => path.join(root, ...p);
 const dev = process.argv.includes('--dev');
 
 const fonts = [
+  ['Pixelify Sans', 400, '@fontsource/pixelify-sans/files/pixelify-sans-latin-400-normal.woff2'],
+  ['Pixelify Sans', 500, '@fontsource/pixelify-sans/files/pixelify-sans-latin-500-normal.woff2'],
+  ['Pixelify Sans', 600, '@fontsource/pixelify-sans/files/pixelify-sans-latin-600-normal.woff2'],
+  ['Pixelify Sans', 700, '@fontsource/pixelify-sans/files/pixelify-sans-latin-700-normal.woff2'],
   ['Lilita One', 400, '@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2'],
   ['Nunito', 600, '@fontsource/nunito/files/nunito-latin-600-normal.woff2'],
   ['Nunito', 800, '@fontsource/nunito/files/nunito-latin-800-normal.woff2'],

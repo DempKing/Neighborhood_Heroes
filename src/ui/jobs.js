@@ -286,15 +286,17 @@ export function startPaperRoute(game) {
         'p',
         {},
         h('span', { class: 'key' }, 'A'),
-        ' / LB / ◀ throw left   ',
+        ' or ',
         h('span', { class: 'key' }, 'D'),
-        ' / RB / ▶ throw right. Aim for the porches, NOT the windows!',
+        ' (LB / RB) throw a paper at the houses. Aim for the porches, NOT the windows!',
       ),
       info,
     ),
   );
-  const throwPaper = (side) => {
+  const throwPaper = (dir) => {
     thrown++;
+    // one-sided streets: either button throws toward the row of houses
+    const side = houses.some((hh) => Math.sign(hh.porch.z) === dir) ? dir : -dir;
     const target = houses
       .filter((hh) => Math.sign(hh.porch.z) === side && !done.has(hh))
       .sort((a, b) => Math.abs(a.porch.x - x) - Math.abs(b.porch.x - x))[0];
