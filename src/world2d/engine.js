@@ -9,6 +9,7 @@ import { updateNPCs, updatePlayer } from './engine/motion.js';
 import { render } from './engine/render.js';
 import { compileWorld, updateAreas } from './engine/world.js';
 import { labelItem, mul, nodeMatrix, primItem, PY, PZ, quadItem, sx, sy } from './project.js';
+import { ART_PPM } from './pixel/pix.js';
 import { buildCharacter } from './sprites.js';
 import * as THREE from './three2d.js';
 
@@ -275,13 +276,25 @@ export class Engine {
         this.cine.spin && !this.cine.turnPlayer
           ? Math.sin(this.cine.angle || 0) * this.cine.radius * 0.35
           : 0;
-      return { x: c.x + pan, y: c.z * PZ - (c.y || 0.5) * PY, ppm };
+      return { x: c.x + pan, y: c.z * PZ - (c.y || 0.5) * PY, ppm: this._crisp(ppm) };
     }
     const p = this.playerState;
     const a = this.cam.anchor;
     const tx = a ? a.x : p.x;
     const tz = a ? a.z : p.z;
-    return { x: tx, y: tz * PZ - 0.7, ppm: base * (11 / this.cam.dist) };
+    return { x: tx, y: tz * PZ - 0.7, ppm: this._crisp(base * (11 / this.cam.dist)) };
+  }
+
+  /**
+   * Snaps a zoom level so the art lands on whole pixels: the pixel art is
+   * drawn at 24 art pixels per meter, so it is only crisp at 1x, 2x, 3x...
+   * Any zoom in between would drop or double rows of pixels (blurry, broken
+   * faces). Far zoomed-out views (map-like) are left as they are.
+   */
+  _crisp(ppm) {
+    const k = (ppm * this.dpr) / ART_PPM;
+    if (!(k >= 0.7) || !this.dpr) return ppm;
+    return (Math.max(1, Math.round(k)) * ART_PPM) / this.dpr;
   }
 
   _snapCamera() {
