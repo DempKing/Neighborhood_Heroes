@@ -957,6 +957,22 @@ table.list tr.click:hover {
   font-size: 22px;
   flex: 1;
 }
+.seat-board,
+.seat-door {
+  text-align: center;
+  font-size: 0.8em;
+  padding: 3px;
+  margin: 4px 0;
+  border-radius: 6px;
+}
+.seat-board {
+  background: #2f5d46;
+  color: #f4f1ea;
+}
+.seat-door {
+  background: #e9e2d0;
+  color: var(--ink);
+}
 .seat-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);

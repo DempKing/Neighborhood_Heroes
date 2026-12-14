@@ -478,3 +478,73 @@ export function deskArt(chair = '#2f6fb5', book = '#e63946') {
     return { img: P.canvas(), ax: dx0 + Math.round(dw / 2), ay: G + 1 - Math.round(topH / 2) };
   });
 }
+
+/**
+ * A student desk seen from the chair side (the class faces the top of the
+ * screen): the top from above with a notebook, the book box and legs.
+ */
+export function deskBackArt(book = '#e63946') {
+  return cached(`deskb|${book}`, () => {
+    const P = new Pix(28, 34);
+    const G = P.h - 3;
+    const wood = ramp('#d9b48a');
+    const metal = ramp('#8b939c');
+    const box = ramp('#6f7882');
+    const bk = ramp(book);
+    const dw = 20; // 0.82m across
+    const x0 = Math.round((P.w - dw) / 2);
+    const topH = 11; // 0.58m deep, seen from above
+    const legH = Math.round(0.69 * V);
+    const ty = G - legH; // near edge of the top
+    for (const lx of [x0 + 1, x0 + dw - 2]) {
+      P.rect(lx, ty - 3, 1, legH + 3, metal.sh);
+      P.rect(lx, ty, 1, legH + 1, metal.b);
+    }
+    // top
+    P.rect(x0, ty - topH, dw, topH, wood.b);
+    P.rect(x0, ty - topH, dw, 1, wood.hl);
+    P.rect(x0, ty - topH, 1, topH, wood.hl);
+    P.rect(x0 + dw - 1, ty - topH + 1, 1, topH - 1, wood.sh);
+    // the open book box under the top, facing the chair
+    P.rect(x0 + 1, ty, dw - 2, 5, box.b);
+    P.rect(x0 + 2, ty + 1, dw - 4, 3, box.dk);
+    P.rect(x0 + 3, ty + 2, 3, 2, bk.sh);
+    P.rect(x0 + 1, ty + 5, dw - 2, 1, box.sh);
+    // a notebook and a pencil on top
+    P.rect(x0 + 4, ty - topH + 2, 8, 6, bk.b);
+    P.rect(x0 + 4, ty - topH + 2, 8, 1, bk.hl);
+    P.rect(x0 + 11, ty - topH + 2, 1, 6, bk.sh);
+    P.rect(x0 + 5, ty - topH + 4, 6, 1, mixRgb(bk.b, '#ffffff', 0.5));
+    P.rect(x0 + 14, ty - topH + 3, 1, 5, '#ffd23f');
+    P.px(x0 + 14, ty - topH + 8, '#2b1d16');
+    P.outline();
+    return { img: P.canvas(), ax: Math.round(P.w / 2), ay: G + 1 - Math.round(topH / 2) };
+  });
+}
+
+/** A classroom chair seen from behind: the backrest over the seat and tube legs. */
+export function chairBackArt(chair = '#2f6fb5') {
+  return cached(`chairb|${chair}`, () => {
+    const P = new Pix(16, 26);
+    const G = P.h - 3;
+    const metal = ramp('#8b939c');
+    const ch = ramp(chair);
+    const cw = 11;
+    const x0 = Math.round((P.w - cw) / 2);
+    const seatY = G - Math.round(0.42 * V);
+    for (const lx of [x0 + 1, x0 + cw - 2]) P.rect(lx, seatY, 1, G - seatY + 1, metal.b);
+    // seat edge, then the backrest above it
+    P.rect(x0, seatY - 2, cw, 2, ch.sh);
+    const backH = Math.round(0.34 * V);
+    const by = seatY - 3 - backH;
+    P.rect(x0, by, cw, backH, ch.b);
+    P.rect(x0, by, cw, 1, ch.hl);
+    P.rect(x0, by, 1, backH, ch.hl);
+    P.rect(x0 + cw - 1, by + 1, 1, backH - 1, ch.sh);
+    P.rect(x0 + 3, by + backH - 3, cw - 6, 1, ch.dk); // the hand slot
+    P.rect(x0 + 1, by + backH, 1, 3, metal.b);
+    P.rect(x0 + cw - 2, by + backH, 1, 3, metal.b);
+    P.outline();
+    return { img: P.canvas(), ax: Math.round(P.w / 2), ay: G + 1 };
+  });
+}

@@ -56,7 +56,7 @@ export function buildSchool(opts) {
       { side: 'S', at: mainX, w: 3.2, glass: true },
     ],
     windows: {
-      N: north.flatMap((r, i) => (r && r.kind === 'class' ? [sx(i) - 3.2, sx(i) - 0.6, sx(i) + 2.0] : [])),
+      N: north.flatMap((r, i) => (r && r.kind === 'class' ? [sx(i) - 4.3, sx(i) + 4.3] : [])),
       S: Array.from({ length: N }, (_, i) => i).flatMap((i) =>
         [sx(i) - 3.2, sx(i) - 0.6, sx(i) + 2.0].filter((o) => Math.abs(o - mainX) > 2.6),
       ),

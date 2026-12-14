@@ -253,7 +253,13 @@ function seatPicker(game, title, onPick, filter = () => true) {
   });
   m = modal({
     title,
-    body: h('div', {}, h('p', { class: 'muted' }, 'Front of the room (the board) is at the top.'), grid),
+    body: h(
+      'div',
+      {},
+      h('div', { class: 'seat-board' }, 'Board · teacher'),
+      grid,
+      h('div', { class: 'seat-door' }, 'Back of the room · door'),
+    ),
     buttons: [{ label: 'Never mind', cls: 'white' }],
   });
 }
