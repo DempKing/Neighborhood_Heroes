@@ -93,10 +93,9 @@ export function showTitle(engine, onNew, onContinue, current = null) {
       h(
         'div',
         { class: 'title-sky' },
-        h('div', { class: 'title-rays' }),
-        h('div', { class: 'title-cloud c1' }),
-        h('div', { class: 'title-cloud c2' }),
-        h('div', { class: 'title-cloud c3' }),
+        pixelCloud(1, 'c1'),
+        pixelCloud(2, 'c2'),
+        pixelCloud(3, 'c3'),
         titleTown(),
       ),
       h(
@@ -128,6 +127,52 @@ export function showTitle(engine, onNew, onContinue, current = null) {
       ),
     ),
   );
+}
+/**
+ * A puffy pixel-art cloud: a few round lumps on a flat bottom, white on top,
+ * a cool blue-gray underside and a soft blue outline. Drifts across in CSS.
+ */
+function pixelCloud(seed, cls) {
+  const scale = Math.max(2, Math.round(window.innerWidth / 420));
+  const W = 64;
+  const H = 26;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  cv.className = `title-cloud-px ${cls}`;
+  cv.style.width = `${W * scale}px`;
+  cv.style.height = `${H * scale}px`;
+  const c = cv.getContext('2d');
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  // lumps: [center x, center y, radius]
+  const lumps = [
+    [14, 17, 7],
+    [26, 12, 9 + Math.floor(rnd() * 2)],
+    [39, 11, 8 + Math.floor(rnd() * 3)],
+    [50, 16, 7],
+  ];
+  const inside = (x, y) =>
+    y <= 22 && lumps.some(([cx, cy, r]) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r);
+  const shadeAt = (x, y) => {
+    // lower part of each lump (and the flat bottom) is the shadow side
+    if (y >= 20) return '#c9def0';
+    const below = lumps.some(
+      ([cx, cy, r]) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r && y + 0.5 - cy > r * 0.35,
+    );
+    return below ? '#e3eef8' : '#ffffff';
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (inside(x, y)) {
+        c.fillStyle = shadeAt(x, y);
+        c.fillRect(x, y, 1, 1);
+      } else if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) {
+        c.fillStyle = '#8fb8dc';
+        c.fillRect(x, y, 1, 1);
+      }
+    }
+  return cv;
 }
 /**
  * A strip of pixel art along the bottom of the title screen: a one-sided street

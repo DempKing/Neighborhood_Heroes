@@ -122,6 +122,7 @@ export class Engine {
     this.clearNPCs();
     this.clearMarkers();
     this.world = desc;
+    this.backdrop = desc.backdrop || null;
     desc.areas = desc.areas || [];
     compileWorld(this, desc);
     const s = spawn || desc.spawn;

@@ -408,18 +408,35 @@ h3,
   text-shadow: 0 1px 0 var(--ink);
 }
 
-/* title logo (SVG word art) */
+/* title logo (pixel art, sized in JS to a whole-number scale) */
 .logo-art {
-  width: min(880px, 94vw);
+  position: relative;
   margin: 0 auto 14px;
   animation: logoIn 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.35));
 }
-.logo-art svg {
+.logo-art .logo-pixels {
   display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
+  image-rendering: pixelated;
+}
+.logo-art .logo-spark {
+  position: absolute;
+  image-rendering: pixelated;
+  animation: sparkTwinkle 2.4s steps(1, end) infinite;
+}
+@keyframes sparkTwinkle {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.6;
+  }
 }
 .title-buttons .cont {
   display: flex;
@@ -1537,7 +1554,6 @@ body {
     font-size: 28px;
   }
   .logo-art {
-    width: min(560px, 70vw);
     margin-bottom: 6px;
   }
   .title-buttons {
@@ -1608,12 +1624,11 @@ body {
   display: none;
 }
 .title-screen .logo-art {
-  width: min(1080px, 98vw, 118vh);
   margin: 0 auto;
   animation:
     logoIn 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both,
-    logoBob 6s ease-in-out 1s infinite;
-  filter: drop-shadow(0 22px 30px rgba(20, 40, 90, 0.35));
+    logoBob 3s steps(1, end) 1s infinite;
+  filter: none;
 }
 .title-screen .title-buttons {
   flex-direction: row;
@@ -2847,72 +2862,6 @@ body {
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 42%, #fff6c9 0%, #ffd77a 18%, #7fd0ff 48%, #4aa8f0 100%);
 }
-.title-rays {
-  position: absolute;
-  left: 50%;
-  top: 42%;
-  width: 260vmax;
-  height: 260vmax;
-  margin: -130vmax 0 0 -130vmax;
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgba(255, 255, 255, 0.22) 0deg 7deg,
-    rgba(255, 255, 255, 0) 7deg 18deg
-  );
-  -webkit-mask: radial-gradient(circle, #000 0%, #000 22%, transparent 55%);
-  mask: radial-gradient(circle, #000 0%, #000 22%, transparent 55%);
-  animation: raysSpin 120s linear infinite;
-}
-.title-cloud {
-  position: absolute;
-  width: 220px;
-  height: 70px;
-  background: #fff;
-  border-radius: 70px;
-  opacity: 0.92;
-  filter: drop-shadow(0 6px 0 rgba(42, 30, 26, 0.12));
-  animation: cloudDrift 70s linear infinite;
-}
-.title-cloud::before,
-.title-cloud::after {
-  content: '';
-  position: absolute;
-  background: #fff;
-  border-radius: 50%;
-}
-.title-cloud::before {
-  width: 100px;
-  height: 100px;
-  left: 30px;
-  top: -50px;
-}
-.title-cloud::after {
-  width: 130px;
-  height: 130px;
-  left: 90px;
-  top: -72px;
-}
-.title-cloud.c1 {
-  top: 14vh;
-  left: -10vw;
-  transform: scale(0.9);
-  animation-delay: -10s;
-}
-.title-cloud.c2 {
-  top: 26vh;
-  left: 70vw;
-  transform: scale(0.65);
-  animation-duration: 95s;
-  animation-delay: -50s;
-}
-.title-cloud.c3 {
-  top: 8vh;
-  left: 40vw;
-  transform: scale(0.5);
-  animation-duration: 120s;
-  animation-delay: -80s;
-  opacity: 0.8;
-}
 .title-hill {
   position: absolute;
   left: -10%;
@@ -2934,11 +2883,6 @@ body {
   border-radius: 50% 50% 0 0 / 60% 60% 0 0;
   background: rgba(40, 100, 30, 0.18);
 }
-@keyframes raysSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes cloudDrift {
   from {
     translate: 0 0;
@@ -2947,18 +2891,23 @@ body {
     translate: 120vw 0;
   }
 }
+/* the pixel logo hops in whole steps, never rotated, so its pixels stay square */
 @keyframes logoBob {
   0%,
   100% {
-    transform: translateY(0) rotate(0deg);
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-4px);
   }
   50% {
-    transform: translateY(-8px) rotate(-0.6deg);
+    transform: translateY(-8px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .title-rays,
-  .title-cloud,
+  .title-cloud-px,
+  .logo-art .logo-spark,
   .title-screen .logo-art {
     animation: none;
   }
@@ -3208,6 +3157,29 @@ h3,
     #4b93c6 74% 82%,
     #3f81b5 82% 100%
   );
+}
+/* title screen: pixel clouds drifting over the banded sky */
+.title-cloud-px {
+  position: absolute;
+  image-rendering: pixelated;
+  animation: cloudDrift 90s linear infinite;
+}
+.title-cloud-px.c1 {
+  top: 8vh;
+  left: -12vw;
+  animation-delay: -12s;
+}
+.title-cloud-px.c2 {
+  top: 24vh;
+  left: 62vw;
+  animation-duration: 120s;
+  animation-delay: -60s;
+}
+.title-cloud-px.c3 {
+  top: 4vh;
+  left: 34vw;
+  animation-duration: 150s;
+  animation-delay: -90s;
 }
 /* title screen: a pixel-art seaside street along the bottom */
 .title-town {
