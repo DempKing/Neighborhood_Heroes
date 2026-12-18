@@ -2,22 +2,22 @@
 
 export const SPORTS = {
   soccer: {
-    id: 'soccer', name: 'Soccer', icon: '⚽', minRoster: 7, recRoster: 10, setupCost: 15, entryFee: 40, shirtCost: 4,
+    id: 'soccer', name: 'Soccer', icon: '⚽', minRoster: 7, recRoster: 10,
     lineup: ['GK', 'DEF', 'DEF', 'MID', 'MID', 'FWD', 'FWD'],
     blurb: '7v7 on the lawn. Crooked wooden goals, no nets, lots of running after the ball.',
   },
   baseball: {
-    id: 'baseball', name: 'Baseball', icon: '⚾', minRoster: 9, recRoster: 12, setupCost: 20, entryFee: 50, shirtCost: 4,
+    id: 'baseball', name: 'Baseball', icon: '⚾', minRoster: 9, recRoster: 12,
     lineup: ['P', 'C', 'IF', 'IF', 'IF', 'IF', 'OF', 'OF', 'OF'],
     blurb: 'Hardest to start: you need 9 kids. Cardboard bases and a backstop made of a mattress.',
   },
   basketball: {
-    id: 'basketball', name: 'Basketball', icon: '🏀', minRoster: 5, recRoster: 8, setupCost: 0, entryFee: 30, shirtCost: 4,
+    id: 'basketball', name: 'Basketball', icon: '🏀', minRoster: 5, recRoster: 8,
     lineup: ['PG', 'SG', 'SF', 'PF', 'C'],
-    blurb: 'Cheapest start: the driveway hoop is already there. Only 5 kids needed.',
+    blurb: 'Easiest start: the driveway hoop is already there. Only 5 kids needed.',
   },
   football: {
-    id: 'football', name: 'Flag Football', icon: '🏈', minRoster: 7, recRoster: 10, setupCost: 12, entryFee: 40, shirtCost: 4,
+    id: 'football', name: 'Flag Football', icon: '🏈', minRoster: 7, recRoster: 10,
     lineup: ['QB', 'RB', 'WR', 'WR', 'DB', 'DB', 'LB'],
     blurb: '7v7 flag football in the grade leagues. Cones for end zones, dish towels for flags.',
   },
@@ -209,7 +209,6 @@ export const ITEMS = {
   cookie_dough: { name: 'Cookie Dough', price: 2, shop: 'grocery', kind: 'gift', like: 'baking', food: true, icon: '🍪' },
   pudding: { name: 'Pudding Cup', price: 1, shop: 'grocery', kind: 'gift', food: true, icon: '🍮' },
   // Mall: sporting goods
-  team_shirt: { name: 'Plain Team Shirt', price: 4, shop: 'sporting goods', kind: 'team', icon: '👕' },
   cones: { name: 'Orange Cones (10)', price: 8, shop: 'sporting goods', kind: 'drill', icon: '🔶' },
   sport_ball: { name: 'Practice Ball', price: 10, shop: 'sporting goods', kind: 'drill', icon: '🏐' },
   chalk_tape: { name: 'Chalk + Measuring Tape', price: 5, shop: 'sporting goods', kind: 'drill', icon: '📏' },

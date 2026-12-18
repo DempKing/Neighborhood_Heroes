@@ -51,15 +51,16 @@
 3. **Tutorial day:** Mom & Dad, your bedroom, the backyard, walking to school, meeting your homeroom.
 4. **Goal card ("Start a Team!")** stays pinned until it's done:
 
-| Requirement                | Soccer (7v7)   | Baseball                     | Basketball (5v5)         | Flag Football (7v7) |
-| -------------------------- | -------------- | ---------------------------- | ------------------------ | ------------------- |
-| Min roster to enter league | 7 (you count)  | 9                            | 5                        | 7                   |
-| Recommended roster         | 10             | 12                           | 8                        | 10                  |
-| Basic shirts ($6 each)     | $60            | $72                          | $48                      | $60                 |
-| League entry fee           | $40            | $50                          | $30                      | $40                 |
-| Field setup minimum        | 2 goals (wood) | bases + backstop (cardboard) | 1 hoop (driveway)        | cones + flags       |
-| Setup cost                 | $15            | $20                          | $0 (already in driveway) | $12                 |
-| **Total to launch**        | **~$115**      | **~$142**                    | **~$78**                 | **~$112**           |
+| Requirement                | Soccer (7v7)                                                               | Baseball                     | Basketball (5v5)        | Flag Football (7v7) |
+| -------------------------- | -------------------------------------------------------------------------- | ---------------------------- | ----------------------- | ------------------- |
+| Min roster to enter league | 7 (you count)                                                              | 9                            | 5                       | 7                   |
+| Recommended roster         | 10                                                                         | 12                           | 8                       | 10                  |
+| Team shirts                | Talk Mom into making them (fabric paint, free)                             | same                         | same                    | same                |
+| Field setup minimum        | 2 goals (wood)                                                             | bases + backstop (cardboard) | 1 hoop (driveway)       | cones + flags       |
+| Field setup                | Talk Dad into building it (free)                                           | same                         | already in the driveway | same                |
+| League sign-up             | Answer Commissioner Gertrude's questions at the Library league desk (free) | same                         | same                    | same                |
+
+Joining the league costs **no money**. Each step is a short conversation (three questions, three answers each) and every answer has to be right; one slip and they say "try again tomorrow." Money is for upgrades: better fields, facilities and training gear.
 
 Basketball is the easy start, Baseball the hard one. Each sport's achievements and commentary packs encourage replays with all four.
 
@@ -298,14 +299,15 @@ Each kid has a **growth curve** (fixed per kid):
 
 ## 9. Money & Jobs
 
-### Starting money: Asking Mom & Dad
+### Asking Mom & Dad
 
-- **Parent Trust** (0–100) goes up with good grades, chores, being on time, and _not_ asking too often.
-- You type or slide **how much** to ask for. Acceptance chance:
-  `P = clamp( 1.1 − (ask / generosity_limit), 0, 1 )`, where `generosity_limit = $3 + Trust × $0.10 + gradeBonus`.
-  At the start (Trust 50) asking for **$5–7 works**, but asking for $20 gets "Do you think money grows on trees?!"
-- **Turned down:** 3-day cooldown and −Trust. Ask too big and Dad does a 30-second lecture cutscene (skippable after the first time).
-- **Chores** (dishes, walk the dog, rake leaves) give +Trust and small allowance.
+- You slide **how much** to ask for, from **$1 to $20**. The more you ask for, the lower the odds:
+  `P = clamp( 0.97 − (ask − 1) / 19 × 0.85 + gradeBonus, 0.05, 0.97 )`, so $1 is almost a sure thing and $20 is about 1 in 8.
+  Grades nudge it (A: +8%, B: +4%, below C: −10%).
+- Win or lose, they need **2 days** before the next ask. Anything over $20 is an automatic no.
+- There is no big "starting funds" pitch any more: the team itself is free to start (see the Start a Team card).
+- **Chores** (dishes, trash, laundry) pay $1 each, up to three a day.
+- Main income: asking Mom & Dad, the **lemonade stand**, and **game earnings** (home-game gate, win bonuses, playoff prize money).
 
 ### Fallback money
 

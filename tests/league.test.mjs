@@ -7,7 +7,7 @@ import { sleep } from '../src/game/clock.js';
 import { ensureSeason, finalizeSchedule } from '../src/game/league.js';
 import { deserialize, kidGrade, newGame, serialize } from '../src/game/state.js';
 import { dayInfo } from '../src/game/time.js';
-import { opts } from './helpers.mjs';
+import { opts, winTalks } from './helpers.mjs';
 
 test('lineup: optimal team total, pins respected, you start unless benching is allowed', async () => {
   const { assignMax, bestLineup, setLineupSlot, lineupTotal } = await import('../src/game/team.js');
@@ -180,10 +180,8 @@ test('skip to next game: lands on game day, classes attended, Friday quiz still 
     s.kids[id].team = s.team.name;
     s.team.roster.push(id);
   }
-  s.team.shirts = 12;
-  s.team.setup = true;
-  s.money = 500;
-  register(s);
+  winTalks(s);
+  assert.ok(register(s).ok);
   finalizeSchedule(s);
   const quizzes = s.school.scores.length;
   const n = nextGameInfo(s);
@@ -207,10 +205,8 @@ test('crest cup: league champion represents Suncrest vs Hilltop after the champi
     s.kids[id].team = s.team.name;
     s.team.roster.push(id);
   }
-  s.team.shirts = 12;
-  s.team.setup = true;
-  s.money = 500;
-  register(s);
+  winTalks(s);
+  assert.ok(register(s).ok);
   finalizeSchedule(s);
   assert.equal(R.crestCupTeam(s), null, 'nobody represents Suncrest until there is a champion');
   const cc = R.crestCupDate(s);
@@ -277,7 +273,7 @@ test('attendance: bigger fields and better facilities draw more fans; seats cap 
 test('season sign-ups: open after the Crest Cup, remaining sports only, free entry, new team to recruit', async () => {
   const S = await import('../src/game/seasons.js');
   const { skipToNextYear, restartSeasonLeague } = await import('../src/game/clock.js');
-  const { entryFee } = await import('../src/game/team.js');
+  const { canRegister } = await import('../src/game/team.js');
   const s = newGame(opts('soccer'));
   ensureSeason(s);
   assert.equal(S.signupOpen(s), null, 'not during the season you signed up for');
@@ -306,7 +302,7 @@ test('season sign-ups: open after the Crest Cup, remaining sports only, free ent
   assert.deepEqual(s.team.roster, ['PLAYER'], 'a new sport means recruiting a new team');
   assert.equal(s.kids[friend].team, null);
   assert.equal(s.league.sport, 'basketball');
-  assert.equal(entryFee(s), 0, 'entry is free');
+  assert.equal(canRegister(s).ok, false, 'a new team needs its roster first');
   assert.equal(S.signupOpen(s), null);
   // Skip the rest of the year: lands on Fall of grade 4 with every sport open again.
   const r = skipToNextYear(s);

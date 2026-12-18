@@ -141,8 +141,8 @@ export const GENERIC = {
 /** What Mom and Dad say. */
 export const PARENT_LINES = {
   yes: ['Here you go, sweetie. Spend it wisely!', 'Okay, okay. But you\'re doing the dishes tonight.', 'Fine. Don\'t tell your father. *wink*'],
-  no: ['Do you think money grows on trees?!', 'Not right now, kiddo. Maybe if your grades were better.', 'We just gave you money! Go recycle some cans!'],
-  big: ['{amount}?! When I was your age I had to walk uphill both ways to get a nickel!'],
+  no: ['Do you think money grows on trees?!', 'Not right now, kiddo. Maybe if your grades were better.', 'We just gave you money! Go sell some lemonade!'],
+  big: ['{amount}?! When I was your age I had to walk uphill both ways to get a nickel! Twenty dollars, tops.'],
   cooldown: ['You JUST asked us! Give it a few days.'],
 };
 
