@@ -4,6 +4,7 @@ import { KIDS, KID_BY_ID } from '../data/kids.js';
 import { FIELDS, POSITIONS, RIVAL_COLORS, SPORTS } from '../data/world.js';
 import {
   forfeitResult,
+  gameSeed,
   kitBottoms,
   matchSide,
   playerForfeitReason,
@@ -28,6 +29,7 @@ import * as THREE from '../world2d/three2d.js';
 import { crowdCheer, duckMusic, sfx, startCrowd, stopCrowd } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 import { playerLook } from './game.js';
+import { playLive } from './livePlay.js';
 import { makeDirector, stagePlay } from './matchPlays.js';
 import { clutch } from './minigames.js';
 import { maybeOpenSignup } from './signup.js';
@@ -54,7 +56,16 @@ export function startMatchFlow(game, g, opp) {
     body: `The ${s.team.name} ${home ? 'host' : 'visit'} the ${opp}${home ? ` at ${FIELDS[s.team.field].name}` : ''}. Everybody's here. Let's go!`,
     dismissable: false,
     buttons: [
-      { label: "Let's play! ⚽", cls: 'green big', onClick: () => playMatch(game, g, opp, week) },
+      {
+        label: `Let's play! ${SPORTS[s.team.sport].icon}`,
+        cls: 'green big',
+        onClick: () => playMatch(game, g, opp, week),
+      },
+      {
+        label: 'Just watch (simulate)',
+        cls: 'white',
+        onClick: () => playMatch(game, g, opp, week, { live: false }),
+      },
       {
         label: 'Forfeit',
         cls: 'red',
@@ -96,6 +107,11 @@ export function startCrestCup(game) {
         label: "Let's take that cup! 🏆",
         cls: 'green big',
         onClick: () => playMatch(game, g, HILLTOP_TEAM, week),
+      },
+      {
+        label: 'Just watch (simulate)',
+        cls: 'white',
+        onClick: () => playMatch(game, g, HILLTOP_TEAM, week, { live: false }),
       },
       {
         label: 'Forfeit',
@@ -202,8 +218,11 @@ function formation(sport, f, lineup, side, phase) {
   return out;
 }
 
-/** Plays a match: acts out each play and shows the result. */
-export function playMatch(game, g, opp, week) {
+/**
+ * Plays a match. Live (the default): the person plays it with real controls.
+ * Otherwise it's simulated and acted out play by play.
+ */
+export function playMatch(game, g, opp, week, { live = true } = {}) {
   const s = game.state;
   const e = game.engine;
   const loc = venueSetup(game, g);
@@ -306,6 +325,18 @@ export function playMatch(game, g, opp, week) {
       g.crestCup ? 'CREST CUP' : g.playoff || (game.state.league && game.state.league.bandName) || 'League',
       sbNames,
     );
+  const playerSide = g.home === s.team.name ? 'home' : 'away';
+  const fans = attendanceFor(s, g);
+  if (live) {
+    e.extraUpdaters.delete(updater);
+    duckMusic(true);
+    startCrowd(fans);
+    toast(`Attendance: ${fans} fan${fans === 1 ? '' : 's'}`);
+    playLive(game, { g, week, sport, sides, playerSide, ball, sbNames, seed: gameSeed(s, g, week) }).then(
+      (r) => finishMatch(game, { g, week, res: r, ball, ids, playerSide, sbNames, hud: null, ticker: null }),
+    );
+    return;
+  }
   const scoreEl = h(
     'div',
     { class: 'score' },
@@ -341,7 +372,6 @@ export function playMatch(game, g, opp, week) {
   clear($('#panel'));
 
   // The crowd: as loud as the attendance.
-  const fans = attendanceFor(s, g);
   duckMusic(true);
   startCrowd(fans);
   lineEl.replaceChildren(
@@ -349,7 +379,6 @@ export function playMatch(game, g, opp, week) {
     `Attendance: ${fans} fan${fans === 1 ? '' : 's'}`,
   );
   let res = simGame(s, g, week);
-  const playerSide = g.home === s.team.name ? 'home' : 'away';
   const lineups = {
     home: sides.home.lineup.filter((p) => p.id),
     away: sides.away.lineup.filter((p) => p.id),
@@ -422,47 +451,54 @@ export function playMatch(game, g, opp, week) {
   };
 
   const finish = () => {
-    stopCrowd();
-    duckMusic(false);
     e.extraUpdaters.delete(updater);
-    ball.removeFromParent();
-    hud.remove();
-    ticker.remove();
-    $('#hud').style.display = '';
-    const [hs, as] = res.score;
-    if (game.desc.setScore) game.desc.setScore(hs, as, 'FINAL', sbNames);
-    const msgs = g.crestCup ? recordCrestCup(s, res) : recordResult(s, g, res, week);
-    if (!g.crestCup) simOtherGames(s, week);
-    const won = (playerSide === 'home' && hs > as) || (playerSide === 'away' && as > hs);
-    const tie = hs === as;
-    const mvp = res.mvp ? (res.mvp === 'PLAYER' ? s.player.name : getKid(s, res.mvp)?.first_name) : null;
-    for (const nid of ids[won ? playerSide : playerSide === 'home' ? 'away' : 'home']) {
-      const n = e.npc(nid);
-      if (n) n.animOverride = 'cheer';
-    }
-    sfx(won ? 'cheer' : tie ? 'pop' : 'bad');
-    modal({
-      title: won ? `🎉 WIN! ${hs}-${as}` : tie ? `🤝 Tie game, ${hs}-${as}` : `😞 Loss, ${hs}-${as}`,
-      body: `${g.home} ${hs}, ${g.away} ${as}${mvp ? `\n⭐ MVP: ${mvp}` : ''}\n\n${msgs.join('\n')}`,
-      dismissable: false,
-      buttons: [
-        {
-          label: 'Head out',
-          cls: 'green',
-          onClick: () => {
-            if (s.time.minute < 12 * 60) game.skip(12 * 60 - s.time.minute);
-            game.mode = 'free';
-            e.follow();
-            e.player.root.visible = true;
-            e.clearNPCs();
-            game.enter(s.loc === 'venue' ? s.player.hood : 'home');
-            if (g.crestCup) setTimeout(() => maybeOpenSignup(game), 400); // the season's over: sign-ups open
-          },
-        },
-      ],
-    });
+    finishMatch(game, { g, week, res, ball, ids, playerSide, sbNames, hud, ticker });
   };
   run();
+}
+
+/** After the final whistle: record the result, money and stats, then the result screen. */
+function finishMatch(game, { g, week, res, ball, ids, playerSide, sbNames, hud, ticker }) {
+  const s = game.state;
+  const e = game.engine;
+  stopCrowd();
+  duckMusic(false);
+  ball.removeFromParent();
+  if (hud) hud.remove();
+  if (ticker) ticker.remove();
+  $('#hud').style.display = '';
+  const [hs, as] = res.score;
+  if (game.desc.setScore) game.desc.setScore(hs, as, 'FINAL', sbNames);
+  const msgs = g.crestCup ? recordCrestCup(s, res) : recordResult(s, g, res, week);
+  if (!g.crestCup) simOtherGames(s, week);
+  const won = (playerSide === 'home' && hs > as) || (playerSide === 'away' && as > hs);
+  const tie = hs === as;
+  const mvp = res.mvp ? (res.mvp === 'PLAYER' ? s.player.name : getKid(s, res.mvp)?.first_name) : null;
+  for (const nid of ids[won ? playerSide : playerSide === 'home' ? 'away' : 'home']) {
+    const n = e.npc(nid);
+    if (n) n.animOverride = 'cheer';
+  }
+  sfx(won ? 'cheer' : tie ? 'pop' : 'bad');
+  modal({
+    title: won ? `🎉 WIN! ${hs}-${as}` : tie ? `🤝 Tie game, ${hs}-${as}` : `😞 Loss, ${hs}-${as}`,
+    body: `${g.home} ${hs}, ${g.away} ${as}${mvp ? `\n⭐ MVP: ${mvp}` : ''}\n\n${msgs.join('\n')}`,
+    dismissable: false,
+    buttons: [
+      {
+        label: 'Head out',
+        cls: 'green',
+        onClick: () => {
+          if (s.time.minute < 12 * 60) game.skip(12 * 60 - s.time.minute);
+          game.mode = 'free';
+          e.follow();
+          e.player.root.visible = true;
+          e.clearNPCs();
+          game.enter(s.loc === 'venue' ? s.player.hood : 'home');
+          if (g.crestCup) setTimeout(() => maybeOpenSignup(game), 400); // the season's over: sign-ups open
+        },
+      },
+    ],
+  });
 }
 
 function wait(ms) {

@@ -429,7 +429,12 @@ Each kid weights these differently by personality: Jocks care about results, Soc
 ## 12. Games
 
 - **League schedule:** every league has at least 8 teams, counting yours. 10 regular season games (a round robin with no byes) and a 4-team playoff. Saturday game days. Rival teams sign free agents before the season starts, so they compete with you for the same kids.
-- **If you're on your own roster** (default in the Jr League): you play the game in an **arcade-style** controlled mode, as your character, with AI teammates. You can call simple plays.
+- **If you're on your own roster** (default in the Jr League): you play the game in an **arcade-style** controlled mode, starting as your character, with AI teammates (control follows the ball, and you can switch to the teammate nearest it). Built (`src/game/play/`):
+  - **Soccer:** dribble, pass, shoot (aim up/down), sprint with stamina, slide tackles (fouls from behind give free kicks), keeper saves, throw-ins, goal kicks, corners, offsides, kickoffs, two halves.
+  - **Basketball:** dribble, pass, jump shots with a release meter, threes, steals, blocks, rebounds, reach-in fouls, inbounds after scores and out of bounds, a 20-second shot clock, four quarters and overtime.
+  - **Flag football:** snap, QB throws to the 🎯 receiver (aim with the stick), handoffs, routes, catches, drops and interceptions, flag pulls, jukes, the two-second rush count, out of bounds, 4 downs to cross midfield then 4 to score, touchdowns, extra points, safeties, two halves.
+  - **Baseball:** pitch with a timing meter (aim inside/outside), swing timing (early pulls, late goes the other way; up lofts, down chops), balls, strikes, fouls, walks, strikeouts, fly outs, throws to a base for force outs, base running, home runs over the fence, the 5-run rule, 3 innings.
+  - Results, stats, MVPs, gate money and prize money are recorded the same way as a simulated game. "Sim the rest" finishes a game with the simulator from the current score and time.
 - **If you're not playing** (coach-only, or later as owner): the game is **simulated**. You can:
   - **Spectate** (watch the sim play out with commentary), or
   - **Quick Sim** with a box score and highlight reel.

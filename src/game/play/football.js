@@ -1,0 +1,824 @@
+// Playable flag football (7v7): snap, pass routes, throws with catches, drops and
+// interceptions, handoffs, flag pulls, the rush count, out of bounds, downs
+// (4 tries to cross midfield, then 4 more to score), touchdowns, extra points,
+// safeties and two halves.
+import {
+  clamp,
+  dirOf,
+  dist,
+  face,
+  fmtClock,
+  give,
+  go,
+  lead,
+  lob,
+  moveActors,
+  moveBall,
+  nearest,
+  other,
+  stat,
+  steerUser,
+  stop,
+} from './core.js';
+
+const HALF = 100; // seconds of game clock per half (shown as 20:00)
+const YD = 0.252; // meters per yard on this field
+const RUSH_WAIT = 2; // "one Mississippi, two Mississippi"
+
+const ROUTES = {
+  go: [[5.8, 0]],
+  slant: [
+    [1.0, 0],
+    [4.2, -2.6],
+  ],
+  out: [
+    [2.6, 0],
+    [2.6, 2.6],
+  ],
+  curl: [
+    [3.6, 0],
+    [2.9, -0.5],
+  ],
+  post: [
+    [2.4, 0],
+    [6.2, -2.6],
+  ],
+  corner: [
+    [2.4, 0],
+    [5.6, 2.6],
+  ],
+};
+
+export const footballRules = {
+  init(m) {
+    const { f } = m;
+    m.ball.g = 9.8;
+    m.ball.bounce = 0.35;
+    m.ball.friction = 2.5;
+    m.gl = f.L / 2 - 2.4;
+    m.bounds = {
+      minX: f.cx - f.L / 2 - 1,
+      maxX: f.cx + f.L / 2 + 1,
+      minZ: f.cz - f.W / 2 - 1.2,
+      maxZ: f.cz + f.W / 2 + 1.2,
+    };
+    m.s = { phase: 'huddle', half: 1, clock: 0, wait: 0, off: 'home', los: 0, down: 1, gain: 0, play: null };
+    m.emit({
+      side: null,
+      type: 'start',
+      t: '20:00',
+      text: `Kickoff time! ${m.names.home} vs ${m.names.away}. Flags on!`,
+      minor: true,
+    });
+    newDrive(m, 'home');
+  },
+  userFilter: () => true,
+  progress: (m) => Math.min(1, ((m.s.half - 1) * HALF + Math.min(HALF, m.s.clock)) / (2 * HALF)),
+  update(m, dt, acts) {
+    const S = m.s;
+    if (S.phase === 'live' || S.phase === 'huddle' || S.phase === 'dead') S.clock += dt;
+    else if (S.phase === 'presnap') S.clock += dt * 0.5;
+    m.clock = fmtClock((HALF - Math.min(HALF, S.clock)) * 12);
+    m.period = S.half === 1 ? '1st half' : '2nd half';
+    if (S.phase === 'td' || S.phase === 'dead' || S.phase === 'break' || S.phase === 'over') {
+      S.wait -= dt;
+      for (const a of m.actors) {
+        if (a.pose !== 'cheer') stop(a);
+      }
+      moveActors(m, dt, m.bounds);
+      moveBall(m, dt);
+      if (S.wait <= 0) {
+        for (const a of m.actors) a.pose = null;
+        const fn = S.after;
+        S.after = null;
+        if (fn) fn();
+      }
+      m.hint = '';
+      return;
+    }
+    if (S.phase === 'huddle' || S.phase === 'presnap') {
+      lineUp(m, dt, acts);
+      moveActors(m, dt, m.bounds);
+      holdBall(m);
+      m.hint = hintFor(m);
+      return;
+    }
+    livePlay(m, dt, acts);
+    m.hint = hintFor(m);
+  },
+};
+
+const goalLine = (m, side) => m.f.cx + dirOf(side) * m.gl; // the line `side` scores at
+const ydLine = (m, side, x) => Math.round(((x - goalLine(m, other(side))) * dirOf(side)) / YD); // yards from own goal
+
+function newDrive(m, side, x = null) {
+  const S = m.s;
+  S.off = side;
+  const d = dirOf(side);
+  S.los = x != null ? x : goalLine(m, other(side)) + d * 10 * YD;
+  S.down = 1;
+  S.gain = (S.los - m.f.cx) * d < -0.01 ? m.f.cx : goalLine(m, side);
+  huddle(m);
+}
+
+function huddle(m) {
+  const S = m.s;
+  S.phase = 'huddle';
+  S.wait = 1.6;
+  S.play = null;
+  m.tags.clear();
+  const off = S.off;
+  const d = dirOf(off);
+  const offense = m.team(off);
+  const defense = m.team(other(off));
+  // offense spots
+  const qb = offense.find((a) => a.pos === 'QB') || offense[0];
+  const rb = offense.find((a) => a.pos === 'RB' && a !== qb);
+  const rest = offense.filter((a) => a !== qb && a !== rb);
+  const center = rest.find((a) => a.pos === 'LB') || rest[rest.length - 1];
+  const wide = rest.filter((a) => a !== center);
+  const zs = [-4.8, 4.8, -2.6, 2.6, -1.4, 1.4];
+  const spot = (a, back, z) => {
+    a.ai.spot = { x: S.los - d * back, z: m.f.cz + z };
+    a.ai.role = null;
+  };
+  spot(qb, 1.3, 0);
+  qb.ai.role = 'qb';
+  if (rb) {
+    spot(rb, 1.8, 0.9);
+    rb.ai.role = 'rb';
+  }
+  if (center) {
+    spot(center, 0.15, 0);
+    center.ai.role = 'rec';
+    center.ai.route = [
+      [1.4, 0],
+      [1.4, m.rng() < 0.5 ? -1.6 : 1.6],
+    ];
+  }
+  wide.forEach((a, i) => {
+    spot(a, a.pos === 'WR' ? 0.15 : 0.4, zs[i] ?? (i - 2) * 1.2);
+    a.ai.role = 'rec';
+    const names = Object.keys(ROUTES);
+    a.ai.route = ROUTES[names[Math.floor(m.rng() * names.length)]];
+  });
+  if (rb) rb.ai.route = [[0.4, 3 * (m.rng() < 0.5 ? -1 : 1)]];
+  // defense: man coverage, one rusher, one safety
+  const receivers = [...wide, center, rb].filter(Boolean);
+  const pool = defense.slice();
+  const take = (pred) => {
+    const i = pool.findIndex(pred);
+    return i >= 0 ? pool.splice(i, 1)[0] : pool.shift();
+  };
+  const rusher = take((a) => a.pos === 'LB');
+  const safety = pool.length > receivers.length - 1 ? take((a) => a.pos === 'QB') : null;
+  for (const a of defense) a.ai.cover = null;
+  if (rusher) {
+    rusher.ai.role = 'rush';
+    rusher.ai.spot = { x: S.los + d * 1.8, z: m.f.cz + 0.3 };
+  }
+  if (safety) {
+    safety.ai.role = 'safety';
+    safety.ai.spot = { x: S.los + d * 4.6, z: m.f.cz };
+  }
+  for (const r of receivers) {
+    if (!pool.length) break;
+    const pref = r.pos === 'WR' ? (a) => a.pos === 'DB' : () => true;
+    const c = take(pref);
+    c.ai.role = 'cover';
+    c.ai.cover = r;
+    c.ai.spot = { x: r.ai.spot.x + d * 1.4, z: r.ai.spot.z };
+  }
+  for (const a of pool) {
+    a.ai.role = 'safety';
+    a.ai.spot = { x: S.los + d * 3.4, z: m.f.cz + (m.rng() - 0.5) * 4 };
+  }
+  // ball to the center; the person plays QB on offense and their own kid on defense
+  give(m, center || qb);
+  m.ball.owner = null;
+  m.ball.held = true;
+  if (m.userSide) {
+    if (m.userSide === off) m.user = qb;
+    else m.user = defense.find((a) => a.isPlayer) || rusher || defense[0];
+  }
+  // a run play now and then
+  S.call = !m.userSide || m.userSide !== off ? (m.rng() < 0.28 && rb ? 'run' : 'pass') : 'pass';
+  m.emit({
+    side: off,
+    type: 'down',
+    text: `${ordinal(S.down)} & ${S.gain === m.f.cx ? 'midfield' : 'goal'} for the ${m.names[off]} at their own ${clamp(ydLine(m, off, S.los), 0, 100)}.`,
+    minor: true,
+  });
+}
+
+function holdBall(m) {
+  const S = m.s;
+  const b = m.ball;
+  b.x = S.los;
+  b.z = m.f.cz;
+  b.y = 0.15;
+  b.vx = b.vy = b.vz = 0;
+}
+
+function lineUp(m, dt, acts) {
+  const S = m.s;
+  for (const a of m.actors) {
+    const sp = a.ai.spot;
+    if (!sp) continue;
+    if (go(a, sp.x, sp.z, 1) < 0.15) {
+      stop(a);
+      face(a, a.x + dirOf(a.side) * 5, a.z);
+    }
+  }
+  S.wait -= dt;
+  if (S.phase === 'huddle' && S.wait <= 0) {
+    S.phase = 'presnap';
+    S.wait = 1.0;
+  }
+  if (S.phase !== 'presnap') return;
+  const userSnaps = m.userSide === S.off;
+  if (userSnaps) {
+    if (acts.includes('shoot') || acts.includes('pass') || S.wait < -10) snap(m);
+  } else if (S.wait <= 0) snap(m);
+}
+
+function snap(m) {
+  const S = m.s;
+  const off = S.off;
+  const offense = m.team(off);
+  const qb = offense.find((a) => a.ai.role === 'qb');
+  for (const a of m.actors) {
+    a.ai.wp = 0;
+    a.ai.start = { x: a.x, z: a.z };
+    a.ai.react = 0.15 + (100 - stat(a, 'IQ')) / 400;
+    a.ai.hold = null;
+    a.ai.juke = 0;
+  }
+  give(m, qb);
+  S.phase = 'live';
+  S.play = { t: 0, thrown: false, pass: null, carrier: qb, qb, crossed: false, start: S.los };
+  m.say('HIKE!', 0.7);
+}
+
+// Live play
+function livePlay(m, dt, acts) {
+  const S = m.s;
+  const P = S.play;
+  P.t += dt;
+  const b = m.ball;
+  userInput(m, acts);
+  ai(m, dt);
+  moveActors(m, dt, m.bounds);
+  if (b.owner) {
+    const o = b.owner;
+    const fx = Math.sin(o.rot);
+    const fz = Math.cos(o.rot);
+    b.x = o.x + fx * 0.25;
+    b.z = o.z + fz * 0.25 + 0.05;
+    b.y = 0.85;
+  } else moveBall(m, dt);
+  if (P.pass && m.t >= P.pass.land) resolveCatch(m);
+  if (b.owner) runnerChecks(m);
+  else if (!P.pass && b.y <= b.r + 0.02) {
+    // a loose ball on the ground is dead (no fumbles in flag)
+    deadBall(m, P.start, 'Incomplete.', true);
+  }
+}
+
+function userInput(m, acts) {
+  const S = m.s;
+  const P = S.play;
+  const u = m.user;
+  if (!u || !m.userSide) return;
+  const b = m.ball;
+  const stick = Math.hypot(m.input.mx, m.input.mz) > 0.3 ? { x: m.input.mx, z: m.input.mz } : null;
+  if (b.owner === u && u === P.qb && !P.crossed && !P.thrown) {
+    const t = pickTarget(m, u, stick);
+    m.tags.clear();
+    if (t) m.tags.set(t, '🎯');
+    for (const act of acts) {
+      if (act === 'pass' && t) throwTo(m, u, t);
+      else if (act === 'shoot') handoff(m, u);
+    }
+  } else if (b.owner === u) {
+    m.tags.clear();
+    for (const act of acts) if (act === 'shoot' && u.cool <= 0) juke(m, u);
+  } else {
+    m.tags.clear();
+    for (const act of acts) {
+      if (act === 'shoot' && b.owner && b.owner.side !== u.side) pullFlag(m, u, b.owner, true);
+      if (act === 'pass') {
+        // switch to the defender nearest the ball
+        const mates = m.team(u.side).filter((a) => a !== u);
+        const n = nearest(mates, b.x, b.z);
+        if (n) m.user = n;
+      }
+    }
+  }
+  if (u.stun <= 0) steerUser(m, m.user, b.owner === m.user ? 0.95 : 1);
+}
+
+function pickTarget(m, qb, stick) {
+  const recs = m.team(qb.side).filter((a) => a !== qb && (a.ai.role === 'rec' || a.ai.role === 'rb'));
+  let best = null;
+  let bs = -Infinity;
+  for (const r of recs) {
+    const dx = r.x - qb.x;
+    const dz = r.z - qb.z;
+    const dd = Math.hypot(dx, dz) || 1;
+    let s;
+    if (stick) s = ((dx * stick.x + dz * stick.z) / dd) * 3 - dd / 14;
+    else {
+      const downfield = (r.x - m.s.los) * dirOf(qb.side);
+      s = Math.min(3, openOf(m, r)) * 0.8 + clamp(downfield / 2, -1.5, 2.5);
+    }
+    if (s > bs) {
+      bs = s;
+      best = r;
+    }
+  }
+  return best;
+}
+
+const openOf = (m, a) => {
+  const o = nearest(m.team(other(a.side)), a.x, a.z);
+  return o ? dist(a, o) : 9;
+};
+
+function throwTo(m, qb, r) {
+  const S = m.s;
+  const P = S.play;
+  const d = dist(qb, r);
+  const time = clamp(0.3 + d / 12, 0.35, 1.3);
+  const p = lead(r, time);
+  const err = 0.15 + ((100 - stat(qb, 'ACC')) / 100) * 0.9 + (openOf(m, qb) < 1 ? 0.4 : 0);
+  p.x += (m.rng() - 0.5) * err;
+  p.z += (m.rng() - 0.5) * err;
+  const b = m.ball;
+  b.x = qb.x;
+  b.z = qb.z;
+  b.y = 1.4;
+  lob(m, p.x, 1.0, p.z, time);
+  b.last = qb;
+  P.thrown = true;
+  P.pass = { qb, to: r, land: m.t + time, x: p.x, z: p.z };
+  P.carrier = null;
+  face(qb, p.x, p.z);
+  r.ai.catchSpot = p;
+  m.tags.clear();
+}
+
+function handoff(m, qb) {
+  const S = m.s;
+  const P = S.play;
+  const rb = m.team(qb.side).find((a) => a.ai.role === 'rb');
+  if (!rb || dist(rb, qb) > 3 || P.crossed) return;
+  give(m, rb);
+  P.carrier = rb;
+  P.thrown = true; // no more passes after a handoff in this game
+  if (m.user === qb) m.user = rb;
+}
+
+function juke(m, a) {
+  a.cool = 1.6;
+  a.ai.juke = 0.45;
+  a.vx += Math.cos(a.rot) * 3 * (m.rng() < 0.5 ? 1 : -1);
+  m.say('JUKE!', 0.6);
+}
+
+function resolveCatch(m) {
+  const S = m.s;
+  const P = S.play;
+  const pass = P.pass;
+  P.pass = null;
+  const b = m.ball;
+  const r = pass.to;
+  const rd = Math.hypot(r.x - b.x, r.z - b.z);
+  const def = nearest(m.team(other(r.side)), b.x, b.z);
+  const dd = def ? Math.hypot(def.x - b.x, def.z - b.z) : 9;
+  if (def && dd < 0.75 && dd < rd - 0.15) {
+    if (m.rng() < 0.32 + (stat(def, 'HND') - 50) / 200) {
+      give(m, def);
+      P.carrier = def;
+      P.pick = def;
+      m.emit({
+        side: def.side,
+        type: 'pick',
+        actor: def.id,
+        qb: pass.qb.id,
+        text: `INTERCEPTED by ${def.name}!`,
+      });
+      m.say('INTERCEPTION!', 1.6);
+      if (m.userSide === def.side) m.user = def;
+      return;
+    }
+    m.emit({
+      side: def.side,
+      type: 'breakup',
+      actor: def.id,
+      text: `Knocked away by ${def.name}! Incomplete.`,
+      minor: !def.isPlayer,
+    });
+    deadBall(m, P.start, 'Incomplete.', true);
+    return;
+  }
+  if (rd < 1.4) {
+    const p = clamp(0.8 + (stat(r, 'HND') - 50) / 180 - (dd < 1.1 ? 0.2 : 0), 0.3, 0.96);
+    if (m.rng() < p) {
+      give(m, r);
+      P.carrier = r;
+      P.caught = { qb: pass.qb };
+      if (m.userSide === r.side) m.user = r;
+      if (r.isPlayer || m.rng() < 0.5)
+        m.emit({
+          side: r.side,
+          type: 'catch',
+          actor: r.id,
+          text: `${pass.qb.name} finds ${r.name}. Caught!`,
+          minor: true,
+        });
+      return;
+    }
+    deadBall(m, P.start, `Dropped by ${r.name}! Incomplete.`, true);
+    return;
+  }
+  deadBall(m, P.start, 'Incomplete. Nobody there.', true);
+}
+
+function pullFlag(m, a, c, user = false) {
+  a.cool = 0.45;
+  if (dist(a, c) > (user ? 1.05 : 0.75)) {
+    if (user) a.stun = 0.25;
+    return false;
+  }
+  if (c.ai.juke > 0 && m.rng() < 0.75) {
+    a.stun = 0.4;
+    return false;
+  }
+  const p = clamp(
+    0.42 + ((stat(a, 'AGI') + stat(a, 'HND')) / 2 - stat(c, 'AGI')) / 110 + (user ? 0.12 : 0),
+    0.2,
+    0.9,
+  );
+  if (m.rng() < p) {
+    const S = m.s;
+    const behind = (c.x - S.los) * dirOf(S.off) < 0 && c === S.play.qb && !S.play.pick;
+    m.emit({
+      side: a.side,
+      type: 'stop',
+      actor: a.id,
+      victim: c.id,
+      text: behind
+        ? `SACK! ${a.name} pulls ${c.name}'s flag behind the line!`
+        : `${a.name} grabs ${c.name}'s flag!`,
+      minor: !a.isPlayer && !behind,
+    });
+    downAt(m, c.x, c);
+    return true;
+  }
+  a.stun = 0.3;
+  return false;
+}
+
+function runnerChecks(m) {
+  const S = m.s;
+  const P = S.play;
+  const c = m.ball.owner;
+  const { f } = m;
+  if (c.ai.juke > 0) c.ai.juke -= 1 / 30;
+  const d = dirOf(c.side);
+  if (c === P.qb && !P.pick && (c.x - S.los) * dirOf(S.off) > 0.05) P.crossed = true;
+  // touchdown?
+  if ((c.x - goalLine(m, c.side)) * d > 0) {
+    touchdown(m, c);
+    return;
+  }
+  if (Math.abs(c.z - f.cz) > f.W / 2 || Math.abs(c.x - f.cx) > f.L / 2) {
+    m.emit({ side: c.side, type: 'oob', text: `${c.name} steps out of bounds.`, minor: true });
+    downAt(m, c.x, c);
+  }
+}
+
+function touchdown(m, c) {
+  const S = m.s;
+  const P = S.play;
+  m.addScore(c.side, 6);
+  const qb = P.caught ? P.caught.qb : null;
+  m.emit({
+    side: c.side,
+    type: 'td',
+    actor: c.id,
+    qb: qb ? qb.id : null,
+    points: 6,
+    text: qb ? `TOUCHDOWN! ${qb.name} to ${c.name}!` : `TOUCHDOWN ${c.name}! Look at those wheels!`,
+  });
+  m.say('TOUCHDOWN!', 2.4);
+  for (const a of m.team(c.side)) a.pose = 'cheer';
+  S.phase = 'td';
+  S.wait = 2.6;
+  S.after = () => {
+    // extra point from the 5: the QB's arm decides it
+    const q = m.team(c.side).find((a) => a.pos === 'QB') || c;
+    if (m.rng() < 0.55 + stat(q, 'ACC') / 300) {
+      m.addScore(c.side, 1);
+      m.emit({
+        side: c.side,
+        type: 'xp',
+        actor: q.id,
+        points: 1,
+        text: 'The extra point is good.',
+        minor: true,
+      });
+    } else m.emit({ side: c.side, type: 'xpmiss', text: 'Extra point try... no good.', minor: true });
+    afterScore(m, c.side);
+  };
+}
+
+function afterScore(m, scorer) {
+  const S = m.s;
+  if (S.clock >= HALF) {
+    endHalf(m);
+    return;
+  }
+  newDrive(m, other(scorer));
+}
+
+/** The runner is down at x. */
+function downAt(m, x, c) {
+  const S = m.s;
+  const P = S.play;
+  const off = c.side;
+  const inOwnEndZone = (x - goalLine(m, other(off))) * dirOf(off) < 0;
+  if (inOwnEndZone && P.pick) {
+    // picked off in your own end zone and downed there: touchback
+    S.phase = 'dead';
+    S.wait = 1.4;
+    m.say('TOUCHBACK', 1.2);
+    S.after = () => (S.clock >= HALF ? endHalf(m) : newDrive(m, off));
+    return;
+  }
+  // downed in your own end zone: safety
+  if (inOwnEndZone) {
+    m.addScore(other(off), 2);
+    m.emit({
+      side: other(off),
+      type: 'safety',
+      points: 2,
+      text: `SAFETY! Two points for the ${m.names[other(off)]}.`,
+    });
+    m.say('SAFETY!', 1.8);
+    S.phase = 'dead';
+    S.wait = 1.8;
+    S.after = () => (S.clock >= HALF ? endHalf(m) : newDrive(m, other(off)));
+    return;
+  }
+  if (P.pick || off !== S.off) {
+    // interception return: new offense from here
+    S.phase = 'dead';
+    S.wait = 1.6;
+    S.after = () => {
+      if (S.clock >= HALF) endHalf(m);
+      else newDrive(m, off, x);
+    };
+    return;
+  }
+  const gained = Math.round(((x - S.los) * dirOf(off)) / YD);
+  deadBall(m, x, `${c.name} is down. ${gained >= 0 ? `Gain of ${gained}` : `Loss of ${-gained}`}.`);
+}
+
+/** End of a play: next down, first down, or turnover on downs. */
+function deadBall(m, x, text, incomplete = false) {
+  const S = m.s;
+  const off = S.off;
+  const d = dirOf(off);
+  S.phase = 'dead';
+  S.wait = 1.4;
+  m.ball.owner = null;
+  m.ball.vx = m.ball.vz = 0;
+  m.say(incomplete ? 'INCOMPLETE' : 'DOWN', 0.9);
+  m.emit({ side: off, type: incomplete ? 'incomplete' : 'dead', text, minor: true });
+  const spot = incomplete ? S.los : clamp(x, m.f.cx - m.gl + 0.2, m.f.cx + m.gl - 0.2);
+  S.after = () => {
+    if (S.clock >= HALF) {
+      endHalf(m);
+      return;
+    }
+    S.los = spot;
+    if ((spot - S.gain) * d >= 0) {
+      S.down = 1;
+      S.gain = goalLine(m, off);
+      m.say('FIRST DOWN!', 1.2);
+      m.emit({
+        side: off,
+        type: 'first',
+        text: `First down ${m.names[off]}! Now 4 downs to score.`,
+        minor: true,
+      });
+      huddle(m);
+      return;
+    }
+    S.down += 1;
+    if (S.down > 4) {
+      m.emit({
+        side: other(off),
+        type: 'downs',
+        text: `Turnover on downs! ${m.names[other(off)]} take over.`,
+        minor: true,
+      });
+      m.say('TURNOVER ON DOWNS', 1.5);
+      newDrive(m, other(off), spot);
+      return;
+    }
+    huddle(m);
+  };
+}
+
+function endHalf(m) {
+  const S = m.s;
+  if (S.half === 1) {
+    S.half = 2;
+    S.clock = 0;
+    m.emit({ side: null, type: 'half', t: 'HT', text: 'Halftime! Orange slices and flag repairs.' });
+    m.say('HALFTIME', 2);
+    S.phase = 'break';
+    S.wait = 2.2;
+    S.after = () => newDrive(m, 'away');
+    return;
+  }
+  m.emit({ side: null, type: 'end', t: 'FINAL', text: "That's the game!" });
+  m.say('FINAL', 2);
+  S.phase = 'over';
+  S.wait = 2;
+  S.after = () => {
+    m.over = true;
+  };
+}
+
+// AI
+function ai(m, dt) {
+  const S = m.s;
+  const P = S.play;
+  const b = m.ball;
+  const carrier = b.owner;
+  const off = S.off;
+  for (const a of m.actors) {
+    if (a === m.user && m.userSide) continue;
+    const d = dirOf(a.side);
+    if (carrier === a) {
+      if (a === P.qb && !P.thrown && !P.crossed && !P.pick) qbAI(m, a, dt);
+      else runnerAI(m, a);
+      continue;
+    }
+    // the ball's in the air: receivers and defenders go get it
+    if (P.pass) {
+      if (a === P.pass.to) {
+        go(a, P.pass.x, P.pass.z, 1.3);
+        continue;
+      }
+      if (a.side !== off && (a.ai.cover === P.pass.to || dist(a, { x: P.pass.x, z: P.pass.z }) < 3)) {
+        if (P.t > a.ai.react) go(a, P.pass.x, P.pass.z, 1.3);
+        continue;
+      }
+    }
+    if (carrier && carrier.side !== a.side) {
+      // chase the runner (with a little lead) and pull the flag
+      const runs = carrier !== P.qb || P.crossed || P.pick || a.ai.role === 'rush';
+      if (runs || P.t > RUSH_WAIT) {
+        const t = clamp(dist(a, carrier) / 9, 0, 0.5);
+        const lp = lead(carrier, t);
+        if (a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb && !P.crossed) {
+          go(a, a.ai.spot.x, a.ai.spot.z, 0.5); // counting...
+        } else if (a.ai.role === 'cover' && !P.crossed && carrier === P.qb && a.ai.cover) {
+          cover(m, a, a.ai.cover);
+        } else go(a, lp.x, lp.z, 1.3);
+        if (
+          a.cool <= 0 &&
+          dist(a, carrier) < 0.75 &&
+          !(a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb)
+        ) {
+          if (m.rng() < 0.4) pullFlag(m, a, carrier);
+          else a.cool = 0.25;
+          if (S.phase !== 'live') return;
+        }
+        continue;
+      }
+    }
+    if (a.side === off) {
+      if (carrier && carrier !== P.qb && carrier.side === a.side) {
+        // after the catch: get in the way of the nearest chaser (no blocking with hands in flag!)
+        const chaser = nearest(m.team(other(a.side)), carrier.x, carrier.z);
+        if (chaser) go(a, (chaser.x + carrier.x) / 2, (chaser.z + carrier.z) / 2, 1);
+        continue;
+      }
+      if (a.ai.role === 'rec' || a.ai.role === 'rb') runRoute(m, a);
+      continue;
+    }
+    // defense before the throw
+    if (a.ai.role === 'cover' && a.ai.cover) cover(m, a, a.ai.cover);
+    else if (a.ai.role === 'rush') {
+      if (P.t < RUSH_WAIT) go(a, a.ai.spot.x, a.ai.spot.z, 0.5);
+      else if (carrier) go(a, carrier.x, carrier.z, 1.3);
+    } else {
+      // safety: stay deep, drift toward the ball
+      const deep1 = S.los - d * 4.2;
+      const deep2 = b.x - d * 3;
+      go(a, deep1 * d < deep2 * d ? deep1 : deep2, m.f.cz + (b.z - m.f.cz) * 0.5, 0.8);
+    }
+  }
+}
+
+function cover(m, a, r) {
+  const d = dirOf(a.side);
+  const lag = a.ai.react;
+  const t = lag * 0.6;
+  go(a, r.x + r.vx * t - d * 0.7, r.z + r.vz * t, 0.95 + stat(a, 'SPD') / 500);
+}
+
+function runRoute(m, a) {
+  const route = a.ai.route || [[4, 0]];
+  const st = a.ai.start || { x: a.x, z: a.z };
+  const d = dirOf(a.side);
+  const inward = -Math.sign(st.z - m.f.cz || 1);
+  const i = Math.min(a.ai.wp || 0, route.length - 1);
+  const [dx, dz] = route[i];
+  const tx = st.x + d * dx;
+  // dz < 0 means "toward the middle", dz > 0 "toward the sideline"
+  const tz2 = clamp(
+    st.z + (dz < 0 ? inward * -dz : -inward * dz),
+    m.f.cz - m.f.W / 2 + 0.5,
+    m.f.cz + m.f.W / 2 - 0.5,
+  );
+  const dd = go(a, tx, tz2, 1.3);
+  if (dd < 0.35 && (a.ai.wp || 0) < route.length) a.ai.wp = (a.ai.wp || 0) + 1;
+  if ((a.ai.wp || 0) >= route.length) {
+    // route done: settle and wave for the ball
+    const def = nearest(m.team(other(a.side)), a.x, a.z);
+    if (def && dist(def, a) < 1.2) go(a, a.x + (a.x - def.x), a.z + (a.z - def.z), 0.8);
+    else stop(a);
+  }
+}
+
+function qbAI(m, a, dt) {
+  const S = m.s;
+  const P = S.play;
+  const d = dirOf(a.side);
+  a.ai.hold = (a.ai.hold ?? 1.2 + m.rng() * 1.3) - dt;
+  // drop back a step
+  go(a, S.los - d * 1.6, a.z, 0.5);
+  if (S.call === 'run' && P.t > 0.3) {
+    handoff(m, a);
+    return;
+  }
+  const rush = nearest(m.team(other(a.side)), a.x, a.z);
+  const pressured = rush && dist(rush, a) < 1.6;
+  a.ai.look = (a.ai.look || 0) - dt;
+  if (a.ai.look > 0) return;
+  a.ai.look = 0.25;
+  const t = pickTarget(m, a, null);
+  const open = t ? openOf(m, t) : 0;
+  if (t && (open > 1.5 + (a.ai.hold > 0 ? 0.6 : 0) || a.ai.hold < -0.6 || (pressured && open > 0.9))) {
+    a.ai.hold = null;
+    throwTo(m, a, t);
+  } else if (pressured && a.ai.hold < 0) {
+    // scramble!
+    P.scramble = true;
+    go(a, S.los + d * 3, a.z + (a.z > m.f.cz ? 2 : -2), 1.3);
+  }
+}
+
+function runnerAI(m, a) {
+  const { f } = m;
+  const d = dirOf(a.side);
+  const gx = goalLine(m, a.side) + d * 0.6;
+  let tz = a.z;
+  const def = nearest(
+    m.team(other(a.side)).filter((o) => (o.x - a.x) * d > -0.3),
+    a.x + d * 1.5,
+    a.z,
+  );
+  if (def && dist(def, a) < 3) tz = a.z + (a.z >= def.z ? 2.2 : -2.2);
+  go(a, gx, clamp(tz, f.cz - f.W / 2 + 0.7, f.cz + f.W / 2 - 0.7), 1.3);
+  if (def && dist(def, a) < 1.2 && a.cool <= 0 && m.rng() < 0.03 + stat(a, 'AGI') / 2500) juke(m, a);
+}
+
+function hintFor(m) {
+  const S = m.s;
+  const u = m.user;
+  if (!u || !m.userSide) return '';
+  if (S.phase === 'presnap' || S.phase === 'huddle') {
+    if (S.off === m.userSide) return S.phase === 'presnap' ? 'Press Space to snap the ball!' : 'Lining up...';
+    return `Defense! You're ${u.name}. Pull the ball carrier's flag with Space.`;
+  }
+  const P = S.play;
+  if (!P) return '';
+  if (m.ball.owner === u && u === P.qb && !P.crossed && !P.thrown)
+    return 'E throw to 🎯 (aim with the stick) · Space hand off · or run it past the line';
+  if (m.ball.owner === u) return 'Run! Space juke · Shift sprint';
+  if (m.ball.owner && m.ball.owner.side !== u.side)
+    return 'Space pull the flag · E switch player · Shift sprint';
+  return 'Shift sprint · E switch player';
+}
+
+function ordinal(n) {
+  return ['', '1st', '2nd', '3rd', '4th'][n] || `${n}th`;
+}

@@ -1,0 +1,699 @@
+// Playable basketball: dribble, pass, jump shots with a release meter, threes,
+// steals, blocks, rebounds, inbounds after scores and out of bounds, reach-in
+// fouls, a shot clock and four quarters.
+import {
+  carry,
+  clamp,
+  dirOf,
+  dist,
+  face,
+  fmtClock,
+  give,
+  go,
+  lead,
+  lob,
+  moveActors,
+  moveBall,
+  nearest,
+  other,
+  passTarget,
+  stat,
+  steerUser,
+  stop,
+  switchUser,
+} from './core.js';
+
+const QUARTER = 75; // real seconds per quarter
+const SHOT_CLOCK = 20;
+const RIM_Y = 2.35;
+const SPOTS = { PG: [6.2, 0], SG: [4.8, -3.3], SF: [4.8, 3.3], PF: [2.4, -2.3], C: [1.4, 1.7] };
+
+const rimX = (m, side) => m.f.cx + dirOf(side) * (m.f.L / 2 - 1.15);
+
+export const basketballRules = {
+  progress: (m) => Math.min(1, ((Math.min(4, m.s.q) - 1) * QUARTER + m.s.clock) / (4 * QUARTER)),
+  init(m) {
+    const { f } = m;
+    m.ball.bounce = 0.72;
+    m.ball.friction = 0.9;
+    m.ball.r = 0.13;
+    m.s = {
+      phase: 'tip',
+      q: 1,
+      clock: 0,
+      shotClock: SHOT_CLOCK,
+      off: null,
+      flight: null,
+      lastPass: null,
+      wait: 0,
+    };
+    for (const side of ['home', 'away']) {
+      const team = m.team(side);
+      team.forEach((a, i) => {
+        a.spot = SPOTS[a.pos] || [3 + i, (i % 2 ? 1 : -1) * 2];
+        a.mark = null;
+      });
+    }
+    for (const side of ['home', 'away']) {
+      const mine = m.team(side);
+      const theirs = m.team(other(side));
+      mine.forEach((a, i) => {
+        a.mark = theirs[i] || theirs[0] || null;
+      });
+    }
+    m.bounds = {
+      minX: f.cx - f.L / 2 - 0.8,
+      maxX: f.cx + f.L / 2 + 0.8,
+      minZ: f.cz - f.W / 2 - 0.8,
+      maxZ: f.cz + f.W / 2 + 0.8,
+    };
+    tipOff(m, true);
+  },
+  update(m, dt, acts) {
+    const S = m.s;
+    const live = S.phase === 'live' || S.phase === 'inbound';
+    if (live) {
+      S.clock += dt;
+      if (S.phase === 'live' && S.off && !S.flight) S.shotClock -= dt;
+    }
+    m.clock = `Q${S.q} ${fmtClock(QUARTER - S.clock)}`;
+    m.period = `Quarter ${S.q}`;
+    if (live && S.clock >= QUARTER && !S.flight) {
+      endQuarter(m);
+      return;
+    }
+    if (S.phase === 'score' || S.phase === 'break' || S.phase === 'over') {
+      S.wait -= dt;
+      for (const a of m.actors) if (!a.pose) stop(a);
+      moveActors(m, dt, m.bounds);
+      moveBall(m, dt);
+      if (S.wait <= 0) {
+        for (const a of m.actors) a.pose = null;
+        const fn = S.after;
+        S.after = null;
+        if (fn) fn();
+      }
+      return;
+    }
+    if (S.phase === 'live' && S.shotClock <= 0 && m.ball.owner) {
+      const side = m.ball.owner.side;
+      m.emit({
+        side: other(side),
+        type: 'violation',
+        text: `Shot clock violation on the ${m.names[side]}!`,
+        minor: true,
+      });
+      m.say('SHOT CLOCK!', 1.3);
+      sideOut(m, other(side), m.ball.x);
+      return;
+    }
+    handleUser(m, dt, acts);
+    ai(m, dt);
+    shots(m, dt);
+    moveActors(m, dt, m.bounds);
+    const b = m.ball;
+    if (b.owner) {
+      const o = b.owner;
+      if (o.ai.shot) carry(m, dt, { hands: true, foot: 0.2 });
+      else if (S.phase === 'inbound') carry(m, dt, { hands: true });
+      else carry(m, dt, { foot: 0.38, dribble: true });
+    } else moveBall(m, dt);
+    if (S.phase === 'inbound') inboundTick(m, dt);
+    else {
+      flight(m);
+      pickups(m);
+      checkOut(m);
+    }
+    m.hint = hintFor(m);
+  },
+};
+
+function endQuarter(m) {
+  const S = m.s;
+  if (S.q >= 4 && m.score[0] !== m.score[1]) {
+    m.emit({ side: null, type: 'end', t: 'FINAL', text: "That's the buzzer! Game over!" });
+    m.say('FINAL', 2);
+    S.phase = 'over';
+    S.wait = 2;
+    S.after = () => {
+      m.over = true;
+    };
+    return;
+  }
+  if (S.q >= 5) {
+    m.emit({ side: null, type: 'end', t: 'FINAL', text: "That's the buzzer! It ends in a tie." });
+    S.phase = 'over';
+    S.wait = 2;
+    S.after = () => {
+      m.over = true;
+    };
+    return;
+  }
+  const next = S.q + 1;
+  m.emit({
+    side: null,
+    type: next === 3 ? 'half' : 'quarter',
+    t: next === 3 ? 'HT' : `Q${S.q}`,
+    text:
+      next === 3
+        ? "That's halftime! Juice boxes all around."
+        : next === 5
+          ? 'Tied up! We go to overtime!'
+          : `End of the ${['', '1st', '2nd', '3rd'][S.q]} quarter.`,
+    minor: next !== 3,
+  });
+  m.say(next === 3 ? 'HALFTIME' : next === 5 ? 'OVERTIME!' : `END OF Q${S.q}`, 1.8);
+  S.phase = 'break';
+  S.wait = 2.2;
+  S.after = () => {
+    S.q = next;
+    S.clock = next === 5 ? QUARTER / 2 : 0;
+    sideOut(m, next % 2 === 0 ? 'away' : 'home', m.f.cx);
+  };
+}
+
+// Restarts
+function tipOff(m, first) {
+  const { f } = m;
+  const S = m.s;
+  for (const a of m.actors) {
+    const d = dirOf(a.side);
+    a.x = f.cx - d * (a.pos === 'C' ? 0.45 : 1.6 + (a.spot[0] / 6) * 1.5);
+    a.z = f.cz + (a.pos === 'C' ? 0 : a.spot[1] * 0.7);
+    a.vx = a.vz = 0;
+  }
+  const b = m.ball;
+  b.owner = null;
+  b.x = f.cx;
+  b.z = f.cz;
+  b.y = 2.0;
+  b.vx = (m.rng() - 0.5) * 2.5;
+  b.vz = (m.rng() - 0.5) * 2;
+  b.vy = 3.2;
+  S.phase = 'live';
+  S.off = null;
+  S.shotClock = SHOT_CLOCK;
+  if (first)
+    m.emit({
+      side: null,
+      type: 'start',
+      t: 'Q1',
+      text: `Tip-off! ${m.names.home} vs ${m.names.away}.`,
+      minor: true,
+    });
+  m.say('TIP-OFF!', 1.2);
+}
+
+/** Inbound pass from the sideline (or baseline) for `side`. */
+function sideOut(m, side, x, baseline = false) {
+  const { f } = m;
+  const S = m.s;
+  let ix;
+  let iz;
+  if (baseline) {
+    const end = Math.sign(x - f.cx) || 1;
+    ix = f.cx + end * (f.L / 2 + 0.35);
+    iz = f.cz + 1.4;
+  } else {
+    ix = clamp(x, f.cx - f.L / 2 + 1.5, f.cx + f.L / 2 - 1.5);
+    iz = f.cz + f.W / 2 + 0.35;
+  }
+  const mates = m.team(side);
+  const taker = mates.find((a) => a.pos === 'PG' && baseline === false) || nearest(mates, ix, iz);
+  S.phase = 'inbound';
+  S.inbound = { side, x: ix, z: iz, taker, timer: 0 };
+  S.off = side;
+  S.flight = null;
+  S.shotClock = SHOT_CLOCK;
+  for (const a of m.actors) a.ai.shot = null;
+  if (taker) give(m, taker);
+  if (m.userSide === side && taker) m.user = taker;
+}
+
+function inboundTick(m, dt) {
+  const S = m.s;
+  const I = S.inbound;
+  const t = I.taker;
+  I.timer += dt;
+  const dd = go(t, I.x, I.z, 1.3);
+  t.free = true;
+  if (dd < 0.2) {
+    stop(t);
+    face(t, m.f.cx, m.f.cz);
+  }
+  const ready = dd < 0.3 && I.timer > 0.8;
+  if (!ready) return;
+  const userTakes = m.user === t && m.userSide === I.side;
+  if ((userTakes && I.timer < 5) || (!userTakes && I.timer < 1.3)) {
+    I.ready = true;
+    return;
+  }
+  inboundPass(m, t, null);
+}
+
+function inboundPass(m, t, wantDir) {
+  const S = m.s;
+  const target = passTarget(m, t, wantDir) || m.team(t.side).find((a) => a !== t);
+  t.free = false;
+  S.phase = 'live';
+  S.inbound = null;
+  if (target) pass(m, t, target);
+}
+
+// Actions
+function pass(m, a, t) {
+  const S = m.s;
+  const b = m.ball;
+  const d = dist(a, t);
+  const time = clamp(d / 11, 0.18, 0.8);
+  const p = lead(t, time * 0.9);
+  const err = ((100 - stat(a, 'ACC')) / 100) * 0.5;
+  p.x += (m.rng() - 0.5) * err;
+  p.z += (m.rng() - 0.5) * err;
+  b.x = a.x + Math.sin(a.rot) * 0.3;
+  b.z = a.z + Math.cos(a.rot) * 0.3;
+  b.y = 1.1;
+  b.g = 9.8;
+  lob(m, p.x, 1.0, p.z, time);
+  b.last = a;
+  a.noTouch = 0.3;
+  face(a, p.x, p.z);
+  S.pass = { from: a, to: t, side: a.side };
+  t.ai.receive = time + 0.4;
+}
+
+/** Starts a jump shot. Released at the top by a second press (or by itself, late). */
+function startShot(m, a, user = false) {
+  if (a.ai.shot || a.y > 0) return;
+  a.ai.shot = { t: 0, user, release: user ? null : 0.62 + (m.rng() - 0.5) * (0.5 - stat(a, 'IQ') / 300) };
+  a.vy = 4.4;
+  a.y = 0.01;
+  stop(a);
+  face(a, rimX(m, a.side), m.f.cz);
+  // defenders nearby jump to contest
+  for (const o of m.team(other(a.side))) {
+    if (o === m.user && m.userSide) continue;
+    if (dist(o, a) < 1.5 && o.y === 0 && m.rng() < 0.7) {
+      o.vy = 3.6 + stat(o, 'HGT') / 60;
+      o.y = 0.01;
+    }
+  }
+}
+
+function shots(m, dt) {
+  for (const a of m.actors) {
+    const sh = a.ai.shot;
+    if (!sh) continue;
+    sh.t += dt;
+    if (m.ball.owner !== a) {
+      a.ai.shot = null;
+      continue;
+    }
+    m.meter = a === m.user && m.userSide ? { v: Math.min(1, sh.t / 1.0), zone: [0.55, 0.8] } : m.meter;
+    if (sh.release != null && sh.t >= sh.release) release(m, a);
+    else if (sh.t >= 1.0) release(m, a);
+  }
+  if (!m.actors.some((a) => a.ai.shot && a === m.user)) m.meter = null;
+}
+
+function release(m, a) {
+  const S = m.s;
+  const { f } = m;
+  const sh = a.ai.shot;
+  a.ai.shot = null;
+  m.meter = null;
+  const rx = rimX(m, a.side);
+  const dRim = Math.hypot(rx - a.x, f.cz - a.z);
+  const three = dRim > 4.5 || (Math.abs(a.z - f.cz) >= 4.15 && dRim > 3.5);
+  let base = dRim < 1.3 ? 0.74 : dRim < 3 ? 0.5 : dRim < 4.6 ? 0.42 : dRim < 6.5 ? 0.32 : 0.1;
+  const skill = 0.72 + ((stat(a, 'ACC') + stat(a, 'CLU') * 0.5) / 150) * 0.56;
+  const q = clamp(1 - Math.abs(sh.t - 0.68) / 0.34, 0, 1);
+  base *= skill * (0.45 + 0.65 * q);
+  // contested?
+  const def = nearest(m.team(other(a.side)), a.x, a.z);
+  const dd = def ? dist(def, a) : 9;
+  if (def && dd < 1.0 && def.y > 0.25) {
+    const pBlock = clamp(
+      0.22 + (stat(def, 'HGT') - stat(a, 'HGT')) / 200 + (stat(def, 'AGI') - 50) / 300,
+      0.08,
+      0.45,
+    );
+    if (m.rng() < pBlock) {
+      const b = m.ball;
+      b.owner = null;
+      b.y = 2.0;
+      b.vx = -dirOf(a.side) * (2 + m.rng() * 2);
+      b.vz = (m.rng() - 0.5) * 5;
+      b.vy = 1;
+      b.last = def;
+      a.noTouch = 0.5;
+      m.emit({
+        side: def.side,
+        type: 'block',
+        actor: def.id,
+        victim: a.id,
+        text: `REJECTED! ${def.name} blocks ${a.name}!`,
+      });
+      m.say('BLOCKED!', 1.2);
+      S.shotClock = SHOT_CLOCK;
+      return;
+    }
+  }
+  if (dd < 1.0) base *= 0.65;
+  else if (dd < 1.6) base *= 0.85;
+  const made = m.rng() < clamp(base, 0.03, 0.95);
+  const b = m.ball;
+  b.owner = null;
+  b.x = a.x + Math.sin(a.rot) * 0.2;
+  b.z = a.z + Math.cos(a.rot) * 0.2;
+  b.y = 1.5 + a.y;
+  const time = 0.55 + dRim * 0.07;
+  // aim a touch short / long / wide on a miss
+  const miss = made ? 0 : 0.28 + m.rng() * 0.2;
+  const ang = m.rng() * Math.PI * 2;
+  lob(m, rx + Math.cos(ang) * miss, RIM_Y + 0.05, f.cz + Math.sin(ang) * miss, time);
+  b.last = a;
+  a.noTouch = 0.4;
+  const assist =
+    S.lastPass && S.lastPass.side === a.side && m.t - S.lastPass.t < 5 && S.lastPass.actor !== a
+      ? S.lastPass.actor
+      : null;
+  S.flight = { shooter: a, side: a.side, made, three, land: m.t + time, assist };
+  S.shotClock = SHOT_CLOCK;
+}
+
+/** The ball arriving at the rim. */
+function flight(m) {
+  const S = m.s;
+  const fl = S.flight;
+  if (!fl || m.t < fl.land) return;
+  S.flight = null;
+  const b = m.ball;
+  const a = fl.shooter;
+  if (fl.made) {
+    const pts = fl.three ? 3 : 2;
+    m.addScore(fl.side, pts);
+    b.x = rimX(m, fl.side);
+    b.z = m.f.cz;
+    b.y = RIM_Y - 0.1;
+    b.vx = b.vz = 0;
+    b.vy = -1.5;
+    m.emit({
+      side: fl.side,
+      type: fl.three ? 'three' : 'bucket',
+      actor: a.id,
+      assist: fl.assist ? fl.assist.id : null,
+      points: pts,
+      text: fl.three
+        ? `${a.name} from DOWNTOWN... BANG! Three points!`
+        : `${a.name} scores!${fl.assist ? ` Nice dish by ${fl.assist.name}.` : ''}`,
+    });
+    m.say(fl.three ? '3 POINTS!' : '2 POINTS', 1.3);
+    S.phase = 'score';
+    S.wait = 1.3;
+    S.lastPass = null;
+    S.after = () => sideOut(m, other(fl.side), rimX(m, fl.side), true);
+  } else {
+    // clank: off the rim for a rebound
+    const d = dirOf(fl.side);
+    b.vx = -d * (1.2 + m.rng() * 2.6);
+    b.vz = (m.rng() - 0.5) * 5;
+    b.vy = 1.8 + m.rng() * 2;
+    if (a.isPlayer || m.rng() < 0.4)
+      m.emit({
+        side: fl.side,
+        type: 'brick',
+        actor: a.id,
+        text: `${a.name} shoots... no good. Rebound!`,
+        minor: true,
+      });
+    S.rebound = true;
+  }
+}
+
+function steal(m, a, c) {
+  a.cool = 0.8;
+  if (!c || dist(a, c) > 1.1 || c.ai.shot) {
+    a.stun = 0.3;
+    return;
+  }
+  const S = m.s;
+  if (m.rng() < 0.2) {
+    m.emit({
+      side: c.side,
+      type: 'foul',
+      actor: a.id,
+      text: `Reach-in foul on ${a.name}. ${m.names[c.side]} ball.`,
+      minor: true,
+    });
+    m.say('FOUL!', 1.1);
+    sideOut(m, c.side, c.x);
+    S.shotClock = Math.max(S.shotClock, 10);
+    return;
+  }
+  const p = clamp(0.2 + (stat(a, 'AGI') + stat(a, 'HND') - stat(c, 'BCL') * 2) / 220, 0.08, 0.45);
+  if (m.rng() < p) {
+    const b = m.ball;
+    b.owner = null;
+    b.y = 0.5;
+    b.vx = Math.sin(a.rot) * -2 + (a.x - c.x) * 2;
+    b.vz = (a.z - c.z) * 2;
+    b.vy = 1.5;
+    b.last = a;
+    c.noTouch = 0.6;
+    m.emit({
+      side: a.side,
+      type: 'steal',
+      actor: a.id,
+      victim: c.id,
+      text: `${a.name} picks ${c.name}'s pocket! Steal!`,
+      minor: !a.isPlayer,
+    });
+    m.say('STEAL!', 1);
+  } else a.stun = 0.35;
+}
+
+function handleUser(m, dt, acts) {
+  const u = m.user;
+  if (!u || !m.userSide) return;
+  const S = m.s;
+  const b = m.ball;
+  const stick = Math.hypot(m.input.mx, m.input.mz) > 0.3 ? { x: m.input.mx, z: m.input.mz } : null;
+  for (const act of acts) {
+    if (S.phase === 'inbound') {
+      if (S.inbound && S.inbound.taker === u && S.inbound.ready && act === 'pass') inboundPass(m, u, stick);
+      else if (act === 'pass' && (!S.inbound || S.inbound.taker !== u)) switchUser(m);
+      continue;
+    }
+    if (b.owner === u) {
+      if (u.ai.shot) {
+        if (act === 'shoot' && u.ai.shot.t > 0.08) release(m, u);
+      } else if (act === 'pass') {
+        const t = passTarget(m, u, stick || { x: dirOf(u.side), z: 0 });
+        if (t) pass(m, u, t);
+      } else if (act === 'shoot') startShot(m, u, true);
+    } else if (act === 'shoot') {
+      const c = b.owner && b.owner.side !== u.side ? b.owner : null;
+      if (c && (c.ai.shot || dist(u, c) > 1.15) && u.y === 0) {
+        u.vy = 3.8 + stat(u, 'HGT') / 60; // jump to block / rebound
+        u.y = 0.01;
+      } else if (c) steal(m, u, c);
+      else if (u.y === 0) {
+        u.vy = 3.8 + stat(u, 'HGT') / 60;
+        u.y = 0.01;
+      }
+    } else if (act === 'pass') switchUser(m);
+  }
+  if (S.phase === 'inbound' && S.inbound && S.inbound.taker === u) return;
+  if (u.ai.shot) return;
+  if (u.stun <= 0) steerUser(m, u, b.owner === u ? 0.9 : 1);
+}
+
+// AI
+function ai(m, dt) {
+  const { f } = m;
+  const S = m.s;
+  const b = m.ball;
+  const owner = b.owner;
+  const off = owner ? owner.side : S.off;
+  // loose ball: the two nearest on each team go get it
+  const chasers = new Set();
+  if (!owner && !(S.flight && S.flight.made)) {
+    for (const side of ['home', 'away']) {
+      const sorted = m
+        .team(side)
+        .slice()
+        .sort((x, y) => dist(x, b) - dist(y, b));
+      chasers.add(sorted[0]);
+      if (dist(sorted[1] || sorted[0], b) < 4) chasers.add(sorted[1]);
+    }
+  }
+  for (const a of m.actors) {
+    if (a === m.user && m.userSide) continue;
+    if (S.phase === 'inbound' && S.inbound && S.inbound.taker === a) continue;
+    if (a.ai.shot) continue;
+    a.ai.receive = Math.max(0, (a.ai.receive || 0) - dt);
+    const rx = rimX(m, a.side);
+    const ownRim = rimX(m, other(a.side));
+    const d = dirOf(a.side);
+    if (owner === a) {
+      carrierAI(m, a, dt);
+      continue;
+    }
+    if (a.ai.receive > 0 && !owner) {
+      go(a, b.x + b.vx * 0.15, b.z + b.vz * 0.15, 1.2);
+      continue;
+    }
+    if (chasers.has(a) && !owner) {
+      const t = Math.min(0.4, dist(a, b) / 8);
+      go(a, b.x + b.vx * t, b.z + b.vz * t, 1.3);
+      continue;
+    }
+    if (off === a.side) {
+      // run the offense: spread to your spot, cut to the rim now and then
+      a.ai.cut = (a.ai.cut || 0) - dt;
+      if (a.ai.cut < -4 && m.rng() < dt * 0.4) a.ai.cut = 1.2;
+      const sx = a.ai.cut > 0 ? 1.2 : a.spot[0];
+      const sz = a.ai.cut > 0 ? a.spot[1] * 0.3 : a.spot[1];
+      go(a, rx - d * sx, f.cz + sz, a.ai.cut > 0 ? 1.2 : Math.abs(a.x - rx) > 8 ? 1.25 : 0.8);
+    } else {
+      // man-to-man: between your man and the rim
+      const man = a.mark && m.actors.includes(a.mark) ? a.mark : nearest(m.team(other(a.side)), a.x, a.z);
+      if (!man) continue;
+      const gap = owner === man ? 0.85 : 1.3;
+      const vx = ownRim - man.x;
+      const vz = f.cz - man.z;
+      const vl = Math.hypot(vx, vz) || 1;
+      go(a, man.x + (vx / vl) * gap, man.z + (vz / vl) * gap, Math.abs(a.x - man.x) > 4 ? 1.25 : 1);
+      if (owner === man && a.cool <= 0 && dist(a, man) < 0.95) {
+        const rate = 0.14 + (stat(a, 'AGI') + stat(a, 'HND') - 100) / 400;
+        if (m.rng() < dt * rate) steal(m, a, man);
+        else a.cool = 0.2;
+      }
+    }
+  }
+}
+
+function carrierAI(m, a, dt) {
+  const { f } = m;
+  const S = m.s;
+  const rx = rimX(m, a.side);
+  const d = dirOf(a.side);
+  const dRim = Math.hypot(rx - a.x, f.cz - a.z);
+  const def = nearest(m.team(other(a.side)), a.x, a.z);
+  const open = def ? dist(def, a) : 9;
+  a.ai.t = (a.ai.t || 0) - dt;
+  if (a.ai.t <= 0 && a.y === 0) {
+    a.ai.t = 0.35 + m.rng() * 0.35;
+    const inRange = dRim < 6.2 && (a.x - rx) * d < 0.6;
+    if (
+      inRange &&
+      (dRim < 1.4 || (open > 1.6 && m.rng() < 0.35 + stat(a, 'CLU') / 400) || S.shotClock < 3.5)
+    ) {
+      startShot(m, a);
+      return;
+    }
+    if (m.rng() < (open < 1.2 ? 0.5 : 0.25)) {
+      const t = passTarget(m, a, null);
+      if (t && dist(t, a) > 1.5) {
+        pass(m, a, t);
+        return;
+      }
+    }
+  }
+  // drive to the hoop, going around the defender
+  let tz = f.cz;
+  if (def && open < 1.8 && (def.x - a.x) * d > 0) tz = a.z + (a.z >= def.z ? 1.5 : -1.5);
+  const far = Math.abs(a.x - rx) > 8;
+  go(
+    a,
+    rx - d * (far ? 4.5 : 0.9),
+    clamp(tz, f.cz - f.W / 2 + 0.5, f.cz + f.W / 2 - 0.5),
+    far && a.stamina > 0.4 ? 1.3 : 0.85,
+  );
+}
+
+function pickups(m) {
+  const S = m.s;
+  const b = m.ball;
+  if (b.owner || (S.flight && m.t < S.flight.land)) return;
+  let best = null;
+  let bd = Infinity;
+  for (const a of m.actors) {
+    if (a.noTouch > 0 || a.stun > 0) continue;
+    const r = S.pass && S.pass.to === a ? 0.7 : 0.5;
+    const dd = Math.hypot(b.x - a.x, b.z - a.z);
+    if (dd < r && b.y < 2.0 + a.y && dd < bd) {
+      // a pass going by: one try to snag it
+      if (S.pass && S.pass.side !== a.side) {
+        if (m.rng() > 0.12 + (stat(a, 'HND') - 50) / 250) {
+          a.noTouch = 0.35;
+          continue;
+        }
+      }
+      best = a;
+      bd = dd;
+    }
+  }
+  if (!best) return;
+  const a = best;
+  const p = S.pass;
+  if (p && p.side === a.side && p.from !== a) S.lastPass = { actor: p.from, side: a.side, t: m.t };
+  else if (p && p.side !== a.side) {
+    m.emit({
+      side: a.side,
+      type: 'steal',
+      actor: a.id,
+      victim: p.from.id,
+      text: `Picked off! ${a.name} jumps the passing lane.`,
+      minor: !a.isPlayer,
+    });
+    S.lastPass = null;
+  } else S.lastPass = null;
+  if (S.rebound) {
+    S.rebound = false;
+    if (a.isPlayer)
+      m.emit({
+        side: a.side,
+        type: 'rebound',
+        actor: a.id,
+        text: `${a.name} grabs the rebound!`,
+        minor: true,
+      });
+  }
+  S.pass = null;
+  if (S.off !== a.side) S.shotClock = SHOT_CLOCK;
+  S.off = a.side;
+  give(m, a);
+  a.ai.receive = 0;
+  if (m.userSide === a.side) m.user = a;
+}
+
+function checkOut(m) {
+  const { f } = m;
+  const b = m.ball;
+  const x = b.owner ? b.owner.x : b.x;
+  const z = b.owner ? b.owner.z : b.z;
+  const outX = Math.abs(x - f.cx) > f.L / 2 + 0.05;
+  const outZ = Math.abs(z - f.cz) > f.W / 2 + 0.05;
+  if (!outX && !outZ) return;
+  if (!b.owner && b.y > 2.6) return; // still in the air
+  const last = b.owner || b.last;
+  const side = last ? other(last.side) : 'home';
+  m.say('OUT OF BOUNDS', 1);
+  m.emit({ side, type: 'out', text: `Out of bounds. ${m.names[side]} ball.`, minor: true });
+  sideOut(m, side, x, outX && !outZ);
+}
+
+function hintFor(m) {
+  const S = m.s;
+  const u = m.user;
+  if (!u) return '';
+  if (S.phase === 'inbound' && S.inbound && S.inbound.taker === u)
+    return 'Inbound: aim with the stick, E to pass';
+  if (m.ball.owner === u) {
+    if (u.ai.shot) return 'Press Space again at the top of your jump (green zone) to shoot!';
+    return 'E pass · Space shoot (press again to release) · Shift sprint';
+  }
+  return 'Space steal / jump to block · E switch player · Shift sprint';
+}

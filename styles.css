@@ -943,6 +943,218 @@ table.list tr.click:hover {
   margin-right: 8px;
 }
 
+/* playable matches */
+.play-hud {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.play-score {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 14px;
+  padding: 4px 14px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 3px solid #fff;
+}
+.play-score .team {
+  font-size: 15px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.play-score .team.mine {
+  color: var(--sun);
+  opacity: 1;
+}
+.play-score .dash {
+  opacity: 0.6;
+}
+.play-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  line-height: 1;
+}
+.play-clock {
+  font-size: 18px;
+  color: var(--sun);
+}
+.play-period {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.play-banner {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  z-index: 9;
+  font-family: var(--font-display);
+  font-size: 54px;
+  color: var(--sun);
+  -webkit-text-stroke: 3px var(--ink);
+  text-shadow: 0 5px 0 var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  white-space: nowrap;
+}
+.play-banner.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.play-meter {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: 260px;
+  height: 22px;
+  z-index: 9;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.play-meter u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--grass-2);
+}
+.play-meter i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-right: 4px solid var(--red);
+  background: rgba(42, 30, 26, 0.18);
+}
+.play-meter.hidden {
+  display: none;
+}
+.play-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 24px));
+  z-index: 9;
+  padding: 8px 14px;
+}
+.play-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+.play-who {
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+.play-stamina {
+  flex: 0 0 120px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--paper-2);
+}
+.play-stamina i {
+  display: block;
+  height: 100%;
+  background: var(--grass-2);
+}
+.play-hint {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.play-line {
+  font-size: 16px;
+  margin-top: 2px;
+  min-height: 22px;
+}
+.play-help {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  font-size: 14px;
+  padding: 10px 14px;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+.play-touch {
+  display: none;
+}
+body.input-touch .play-touch {
+  position: absolute;
+  right: 18px;
+  bottom: 140px;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: 74px 74px;
+  gap: 12px;
+}
+.play-tbtn {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: #fff;
+  box-shadow: var(--shadow);
+  touch-action: none;
+}
+.play-tbtn.pass {
+  background: var(--sky);
+}
+.play-tbtn.shoot {
+  background: var(--red);
+}
+.play-tbtn.sprint {
+  grid-column: span 2;
+  width: auto;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--orange);
+}
+.play-tbtn.down {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+body.input-touch .play-help,
+body.input-touch .play-hint {
+  display: none;
+}
+
 /* classroom & stand panels */
 .classbar {
   display: grid;

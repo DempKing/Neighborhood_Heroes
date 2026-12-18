@@ -214,15 +214,23 @@ for (let tries = 0; tries < 4; tries++) {
 await shot('16-gameday-prompt', 800);
 await page.click("text=Let's play!").catch((e) => console.log('no play button', e.message));
 await shot('17-match', 3500);
-await shot('18-match-later', 4000);
-await page.click('text=Skip ⏭').catch(() => {});
-await page.waitForTimeout(2500);
-const clutch = await page.$('text=CLUTCH MOMENT');
-if (clutch) {
-  await shot('18b-clutch', 200);
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(2500);
-}
+// Play a little: run, pass, shoot / tackle.
+await page.keyboard.down('KeyD');
+await page.waitForTimeout(900);
+await page.keyboard.press('KeyE');
+await page.keyboard.up('KeyD');
+await page.keyboard.press('Space');
+await shot('18-match-later', 3000);
+const live = await g(() => ({
+  hud: !!document.querySelector('.play-hud'),
+  controlled: !!document.querySelector('.play-who')?.textContent,
+}));
+console.log('live match:', JSON.stringify(live));
+if (!live.hud || !live.controlled) errors.push(`live match HUD missing: ${JSON.stringify(live)}`);
+// Pause and let the simulator finish the game.
+await page.keyboard.press('Escape');
+await shot('18b-pause', 500);
+await page.click('#modal >> text=Sim the rest').catch((e) => errors.push(`no sim-the-rest: ${e.message}`));
 await shot('19-match-final', 1500);
 await page.click('text=Head out').catch(() => {});
 await shot('20-after-game', 1500);
