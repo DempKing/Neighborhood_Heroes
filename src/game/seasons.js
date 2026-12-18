@@ -116,7 +116,6 @@ export function applySignup(state) {
   t.name = su.name;
   t.registered = false;
   t.setup = true; // the field gets set up for the new sport for free
-  t.freeEntrySid = su.sid;
   t.signedSid = su.sid;
   if (!t.yearSports) t.yearSports = { 1: [oldSport] };
   t.yearSports[su.year] = [...new Set([...(t.yearSports[su.year] || []), su.sport])];

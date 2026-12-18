@@ -8,98 +8,39 @@ import { gradeAverage } from './team.js';
 import { dayInfo } from './time.js';
 
 // Parents
-// Hidden rules (players discover them): small asks (under $20) are a gamble
-// that good grades help. From $20 up they want to know what it's for: $20
-// takes one good answer, $21-$100 takes all three. More than $100 is always a
-// no. Once they've funded the team, big asks are over for good.
-export const ASK_MAX = 200;
-export const ASK_REASON_MIN = 20;
-export const ASK_BIG_MAX = 100;
+// You can ask Mom & Dad for $1 to $20. The more you ask for, the less likely
+// they say yes ($1 is almost a sure thing, $20 is a long shot). Good grades
+// help a little. Win or lose, they need a couple of days before the next ask.
+export const ASK_MIN = 1;
+export const ASK_MAX = 20;
+export const ASK_COOLDOWN = 2;
 
-/** How generous Mom and Dad are (higher with better grades); used for the chance they say yes. */
-export function generosityLimit(state) {
+/** A small nudge to the odds from your grades. */
+export function gradeNudge(state) {
   const avg = gradeAverage(state);
-  const gradeBonus = avg >= 90 ? 3 : avg >= 80 ? 1.5 : avg >= 70 ? 0 : -2;
-  return Math.max(1, 8 + gradeBonus);
+  return avg >= 90 ? 0.08 : avg >= 80 ? 0.04 : avg >= 70 ? 0 : -0.1;
 }
 
+/** Chance Mom & Dad say yes to `amount` (lower the more you ask for). */
 export function askChance(state, amount) {
-  if (amount >= ASK_REASON_MIN) return amount > ASK_BIG_MAX ? 0 : 1; // decided by your answers
-  return clamp(1.35 - amount / generosityLimit(state), 0, 1);
+  if (amount < ASK_MIN || amount > ASK_MAX) return 0;
+  const base = 0.97 - ((amount - ASK_MIN) / (ASK_MAX - ASK_MIN)) * 0.85; // $1: 97%, $20: 12%
+  return clamp(base + gradeNudge(state), 0.05, 0.97);
 }
 
-/** How many questions they'll ask before handing over this much (0 = none). */
-export function askQuestions(amount, state = null) {
-  if (amount < ASK_REASON_MIN || amount > ASK_BIG_MAX || (state && state.parents.teamFunded)) return 0;
-  return amount === ASK_REASON_MIN ? 1 : PITCH_ROUNDS.length;
-}
-
-/** The questions parents ask when you pitch for money. */
-export const PITCH_ROUNDS = [
-  {
-    q: '"That\'s a lot of money. What\'s it for?"',
-    options: [
-      { text: 'League entry fee, team shirts and field gear, so we can start a real team.', good: true },
-      { text: 'Stuff. Important stuff.', good: false },
-      { text: 'Everybody else already has a team!', good: false },
-    ],
-  },
-  {
-    q: '"And how is this going to work?"',
-    options: [
-      { text: "I'll figure it out later.", good: false },
-      { text: 'I made a plan: what it costs, practice days, and the schedule.', good: true },
-      { text: "Can't you just trust me?", good: false },
-    ],
-  },
-  {
-    q: '"What about school?"',
-    options: [
-      { text: 'School is kind of optional, right?', good: false },
-      { text: "I'll skip homework on game days. Just those days.", good: false },
-      { text: 'Grades come first. No homework, no practice. Deal?', good: true },
-    ],
-  },
-];
-
-/**
- * Ask Mom & Dad for money. For $20-$100, pass `answers` = how many of their
- * questions you answered well (all of them, or the one question for $20).
- */
-export function askParents(state, amount, answers = 0) {
-  amount = Math.round(amount * 100) / 100;
+/** Ask Mom & Dad for $1-$20. */
+export function askParents(state, amount) {
+  amount = Math.round(amount);
   const p = state.parents;
   if (state.time.day < p.nextAskDay) return { ok: false, text: PARENT_LINES.cooldown[0], cooldown: true };
-  if (amount <= 0) return { ok: false, text: "Ask for... nothing? Okay. Here's nothing." };
+  if (amount < ASK_MIN) return { ok: false, text: "Ask for... nothing? Okay. Here's nothing." };
+  if (amount > ASK_MAX) return { ok: false, text: fill(PARENT_LINES.big[0], { amount: `$${amount}` }) };
   const rng = seeded(state.seed, 'ask', state.time.day, amount);
-  if (amount > ASK_BIG_MAX) {
-    p.nextAskDay = state.time.day + 2;
-    return { ok: false, big: true, text: fill(PARENT_LINES.big[0], { amount: `$${amount}` }) };
-  }
-  if (amount >= ASK_REASON_MIN && p.teamFunded) {
-    p.nextAskDay = state.time.day + 2;
-    return { ok: false, text: "We already helped with your team, Coach. You're on your own from here!" };
-  }
-  const needed = askQuestions(amount);
-  const ok = needed ? answers >= needed : rng() < askChance(state, amount);
-  if (!ok) {
-    p.nextAskDay = state.time.day + 2;
-    return {
-      ok: false,
-      text: needed
-        ? "Hmm. That wasn't very convincing, kiddo. Show us you're serious first."
-        : pick(rng, PARENT_LINES.no),
-    };
-  }
-  state.money += amount;
-  p.nextAskDay = state.time.day + 2;
-  if (needed) p.teamFunded = true; // they only do this once
+  p.nextAskDay = state.time.day + ASK_COOLDOWN;
+  if (rng() >= askChance(state, amount)) return { ok: false, text: pick(rng, PARENT_LINES.no) };
+  state.money = +(state.money + amount).toFixed(2);
   addLog(state, `Mom & Dad gave you $${amount.toFixed(2)}.`);
-  return {
-    ok: true,
-    amount,
-    text: needed ? "Okay. We're proud of you. Make it count, Coach!" : pick(rng, PARENT_LINES.yes),
-  };
+  return { ok: true, amount, text: pick(rng, PARENT_LINES.yes) };
 }
 
 // Up to three chores a day, $1 each.
@@ -136,8 +77,7 @@ export function buy(state, itemId, qty = 1) {
   if (it.kind === 'equipment' && hasItem(state, itemId)) return { ok: false, text: 'You already own one.' };
   if (it.kind === 'drill' && hasItem(state, itemId)) return { ok: false, text: 'You already have that.' };
   state.money = +(state.money - cost).toFixed(2);
-  if (itemId === 'team_shirt') state.team.shirts += qty;
-  else if (itemId === 'cups') addItem(state, 'cups', 30 * qty);
+  if (itemId === 'cups') addItem(state, 'cups', 30 * qty);
   else if (itemId === 'lemon_batch') addItem(state, 'lemonade', 12 * qty);
   else addItem(state, itemId, qty);
   return { ok: true, text: `Bought ${qty > 1 ? `${qty}x ` : ''}${it.name}.` };

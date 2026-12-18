@@ -1,19 +1,17 @@
 // Interactions with spots in the world (doors, shops, parents, desks...).
 import { KID_BY_ID, kidName } from '../data/kids.js';
-import { FIELDS, ITEMS, JOBS, SHOPS, SPORTS } from '../data/world.js';
+import { FIELDS, ITEMS, JOBS, SHOPS } from '../data/world.js';
 import {
   ASK_MAX,
+  ASK_MIN,
   askParents,
-  askQuestions,
   buy,
   choresLeft,
   doChore,
-  generosityLimit,
   jobReady,
   jobUnlocked,
   lemonadeCheck,
   mowJobs,
-  PITCH_ROUNDS,
   recycleCans,
 } from '../game/economy.js';
 import { joinLeague, standings, teamOverall } from '../game/league.js';
@@ -21,9 +19,9 @@ import { HILLTOP_TEAM, hilltopRoster, rivalryRecord } from '../game/rivalry.js';
 import { addPrep, askPrincipal, makeQuiz, SUBJECTS } from '../game/school.js';
 import { doTask } from '../game/social.js';
 import { addItem, hasItem, itemCount, playerGrade } from '../game/state.js';
+import { talkDone, talkReady, TALKS } from '../game/talks.js';
 import {
   canRegister,
-  entryFee,
   isRegistered,
   kidOverall,
   placeTrophy,
@@ -38,6 +36,7 @@ import { startLemonade, startMowing, startPaperRoute } from './jobs.js';
 import { openMap } from './mapview.js';
 import { claw, quiz } from './minigames.js';
 import { openPhone } from './phone.js';
+import { runTalk } from './teamtalk.js';
 import { openWait } from './wait.js';
 
 /** Runs the handler for an interaction spot. */
@@ -143,14 +142,7 @@ const HANDLERS = {
 
   parents(game) {
     const s = game.state;
-    const lim = generosityLimit(s);
-    const amt = h('input', {
-      type: 'range',
-      min: 0,
-      max: ASK_MAX,
-      step: 1,
-      value: Math.min(5, Math.round(lim)),
-    });
+    const amt = h('input', { type: 'range', min: ASK_MIN, max: ASK_MAX, step: 1, value: 3 });
     const label = h('div', { class: 'quiz-q' });
     const upd = () => {
       label.textContent = `Ask for ${money(+amt.value)}`;
@@ -162,7 +154,11 @@ const HANDLERS = {
     const body = h(
       'div',
       {},
-      h('p', {}, 'Need some money? You can always ask...'),
+      h(
+        'p',
+        {},
+        `Need some money? You can ask for ${money(ASK_MIN)} to ${money(ASK_MAX)}. Small asks usually work. Big ones... good luck.`,
+      ),
       ready
         ? h('div', {}, label, amt)
         : h('p', {}, `"You JUST asked us! Give it a few days." (Ask again on day ${s.parents.nextAskDay}.)`),
@@ -172,45 +168,27 @@ const HANDLERS = {
       modal({ title: r.ok ? `+${money(r.amount)}!` : 'Nope.', body: `"${r.text}"` });
       game.hud.render();
     };
+    // Team talks still to win at home: Mom (shirts) and Dad (the field).
+    const talks = ['shirts', 'setup']
+      .filter((id) => !talkDone(s, id))
+      .map((id) => ({
+        label: talkReady(s, id)
+          ? `💬 ${TALKS[id].who}: ${TALKS[id].title.toLowerCase()}`
+          : `💬 ${TALKS[id].who}: try again tomorrow`,
+        cls: 'green',
+        disabled: !talkReady(s, id),
+        onClick: () => runTalk(game, id),
+      }));
     modal({
       title: 'Mom & Dad',
       body,
       buttons: [
+        ...talks,
         ready
           ? {
               label: 'Ask for money',
               cls: 'green',
-              onClick: () => {
-                const v = +amt.value;
-                const n = askQuestions(v, s);
-                if (!n) {
-                  done(askParents(s, v));
-                  return;
-                }
-                // $20-$100: answer their questions first.
-                let good = 0;
-                const round = (i) => {
-                  if (i >= n) {
-                    done(askParents(s, v, good));
-                    return;
-                  }
-                  const R = PITCH_ROUNDS[i];
-                  modal({
-                    title: `Asking for ${money(v)}${n > 1 ? ` (${i + 1}/${n})` : ''}`,
-                    body: R.q,
-                    dismissable: false,
-                    buttons: R.options.map((o) => ({
-                      label: o.text,
-                      cls: 'white',
-                      onClick: () => {
-                        if (o.good) good++;
-                        round(i + 1);
-                      },
-                    })),
-                  });
-                };
-                round(0);
-              },
+              onClick: () => done(askParents(s, +amt.value)),
             }
           : null,
         {
@@ -449,7 +427,6 @@ const HANDLERS = {
 
   league(game) {
     const s = game.state;
-    const sp = SPORTS[s.team.sport];
     const list = registrationChecklist(s);
     const reg = canRegister(s);
     const body = h(
@@ -476,18 +453,26 @@ const HANDLERS = {
       buttons: [
         !isRegistered(s)
           ? {
-              label: entryFee(s) ? `Register (${money(sp.entryFee)})` : 'Register (free)',
+              label: talkDone(s, 'league')
+                ? 'Register (free)'
+                : talkReady(s, 'league')
+                  ? "💬 Answer the commissioner's questions"
+                  : '💬 Come back tomorrow',
               cls: 'green',
-              disabled: !reg.ok,
+              disabled: !reg.ok || (!talkDone(s, 'league') && !talkReady(s, 'league')),
               onClick: () => {
-                const r = register(s);
-                if (r.ok) {
-                  sfx('good');
-                  toast(`The ${s.team.name} are registered! 🎉`, 'good');
-                  for (const m of joinLeague(s)) toast(m, 'good');
-                  toast('Set ticket, snack and merch prices in Phone > Field & Staff.', '');
-                  game.hud.render();
-                } else toast(r.reason, 'bad');
+                const doRegister = () => {
+                  const r = register(s);
+                  if (r.ok) {
+                    sfx('good');
+                    toast(`The ${s.team.name} are registered! 🎉`, 'good');
+                    for (const m of joinLeague(s)) toast(m, 'good');
+                    toast('Set ticket, snack and merch prices in Phone > Field & Staff.', '');
+                    game.hud.render();
+                  } else toast(r.reason, 'bad');
+                };
+                if (talkDone(s, 'league')) doRegister();
+                else runTalk(game, 'league', doRegister);
               },
             }
           : null,
@@ -738,10 +723,7 @@ export function openShop(game, shopId) {
       h('div', { class: 'row', style: { marginBottom: '6px' } }, h('b', {}, `You have ${money(s.money)}`)),
       ...items.map(([id, it]) => {
         const own = itemCount(s, id);
-        const qty =
-          id === 'team_shirt'
-            ? Math.max(1, Math.max(SPORTS[s.team.sport].minRoster, s.team.roster.length) - s.team.shirts)
-            : 1;
+        const qty = 1;
         const owned = (it.kind === 'equipment' || it.kind === 'drill') && own > 0;
         return h(
           'div',
@@ -758,7 +740,6 @@ export function openShop(game, shopId) {
             h('span', { class: 'muted' }, it.price ? money(it.price) : 'FREE'),
             it.like ? h('div', { class: 'muted' }, `Gift for kids who like ${it.like}`) : null,
             it.desc ? h('div', { class: 'muted' }, it.desc) : null,
-            id === 'team_shirt' ? h('div', { class: 'muted' }, `You have ${s.team.shirts} shirts.`) : null,
             own && it.kind === 'gift' ? h('div', { class: 'muted' }, `You have ${own}.`) : null,
           ),
           owned

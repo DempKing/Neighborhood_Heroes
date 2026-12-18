@@ -229,8 +229,8 @@ export function sleep(state) {
     if (su)
       msgs.push(
         su.fresh
-          ? `🆕 ${info.season.name} season! Your new ${SPORTS[su.sport].name} team, the ${su.name}, starts today. Recruit a team and register (it's free this season).`
-          : `${info.season.name} season! The ${su.name} are back. Registration is free this season.`,
+          ? `🆕 ${info.season.name} season! Your new ${SPORTS[su.sport].name} team, the ${su.name}, starts today. Recruit a team and register at the league desk.`
+          : `${info.season.name} season! The ${su.name} are back. Register at the league desk.`,
       );
     const fresh = ensureSeason(state); // no-op unless a new season just started
     msgs.push(...fresh);

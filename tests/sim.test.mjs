@@ -7,15 +7,8 @@ import { advance, sleep } from '../src/game/clock.js';
 import { ensureSeason, matchSide, standings } from '../src/game/league.js';
 import { simulateMatch } from '../src/game/sim.js';
 import { deserialize, newGame, serialize, statsOf } from '../src/game/state.js';
-import {
-  attraction,
-  bestLineup,
-  buySetup,
-  register,
-  registrationChecklist,
-  signKid,
-} from '../src/game/team.js';
-import { opts } from './helpers.mjs';
+import { attraction, bestLineup, register, registrationChecklist, signKid } from '../src/game/team.js';
+import { opts, winTalks } from './helpers.mjs';
 
 test('sim: all sports produce sane, deterministic scores', () => {
   for (const sport of SPORT_IDS) {
@@ -77,8 +70,8 @@ test('full season: register, play through, get standings and a history entry', (
   s.money = 500;
   const free = KIDS.filter((k) => k.grade_at_start === 3 && !s.kids[k.id].team).slice(0, 7);
   for (const k of free) signKid(s, k.id);
-  s.team.shirts = 10;
-  assert.equal(buySetup(s).ok, false); // basketball needs no setup
+  assert.equal(register(s).ok, false, 'the commissioner has questions first');
+  winTalks(s);
   assert.ok(register(s).ok, JSON.stringify(registrationChecklist(s)));
   const startMoney = s.money;
   for (let d = 0; d < 7 * 15 - 1; d++) {

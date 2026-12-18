@@ -13,7 +13,6 @@ import {
   attraction,
   availableDrills,
   bestLineup,
-  buySetup,
   eligibility,
   isRegistered,
   kidOverall,
@@ -30,7 +29,7 @@ import {
   upgradeName,
 } from '../../game/team.js';
 import { dayInfo, formatTime } from '../../game/time.js';
-import { btn, gradeChip, h, modal, money, toast } from '../dom.js';
+import { btn, gradeChip, h, modal, toast } from '../dom.js';
 import { jerseyPreview } from '../jersey.js';
 import { openSignup } from '../signup.js';
 import { portrait } from '../talk.js';
@@ -141,23 +140,11 @@ export function teamTab(game, root, redraw) {
           h('div', {}, c.label, c.detail ? h('span', { class: 'muted' }, ` (${c.detail})`) : null),
         ),
       );
-    if (!s.team.setup)
-      reg.appendChild(
-        btn(
-          `Buy field setup (${money(sp.setupCost)})`,
-          () => {
-            const r = buySetup(s);
-            toast(r.ok ? 'Your backyard is ready!' : r.reason, r.ok ? 'good' : 'bad');
-            redraw();
-          },
-          'small green',
-        ),
-      );
     reg.appendChild(
       h(
         'p',
         { class: 'muted' },
-        'Shirts: Sporting Goods, the first store on the left inside the mall (Map → Mall). Entry fee: the league desk at the Library.',
+        'Shirts and the field: talk to Mom & Dad in the kitchen at home. Registering: the league desk at the Library. Joining is free, but every answer has to be right (a slip means trying again tomorrow).',
       ),
     );
     root.appendChild(reg);

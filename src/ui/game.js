@@ -93,8 +93,8 @@ export class Game {
       title: `Welcome to Suncrest, ${this.state.player.name}!`,
       body:
         `It's the first day of 3rd grade, and you have a BIG plan: start your own ${sp.name.toLowerCase()} team, the ${this.state.team.name}!\n\n` +
-        `To enter the Grade 3 League (every grade has its own league) you need ${sp.minRoster} players (you count!), team shirts, a field setup, and the $${sp.entryFee} entry fee. You have $${this.state.money.toFixed(2)}.\n\n` +
-        `- Ask Mom & Dad for a little money (don't ask for too much!), recycle cans, find coins, run a lemonade stand.\n` +
+        `To enter the Grade 3 League (every grade has its own league) you need ${sp.minRoster} players (you count!), team shirts, a field and the league's OK. None of that costs money: you just have to talk Mom, Dad and the league commissioner into it. Say the right things!\n\n` +
+        `- Money is for upgrades: better fields and training gear. Ask Mom & Dad for $1 to $20 (the more you ask, the less likely they say yes), run a lemonade stand, and earn from your games.\n` +
         `- Meet kids everywhere: school, the mall, the library, the museum, the grocery store, the neighborhoods. Talk to them to learn their routines.\n` +
         `- Invite kids to a tryout. Sprints is your only drill right now, so you'll only learn their Speed.\n` +
         `- Keep your grades up, or Mom & Dad shut the whole thing down!\n\n` +
@@ -263,10 +263,6 @@ export class Game {
     }
     if (d.extra && d.extra.mowLawn)
       this.engine.addMarker(d.extra.mowLawn.x, d.extra.mowLawn.z, '#74c69d', 'Mowing job');
-    // Still need team shirts? Point at the Sporting Goods counter.
-    const need = Math.max(SPORTS[s.team.sport].minRoster, s.team.roster.length);
-    const shop = d.interact.find((i) => i.kind === 'shop' && i.data && i.data.shop === 'sporting goods');
-    if (shop && s.team.shirts < need) this.engine.addMarker(shop.x, shop.z, '#ffd23f', 'Team shirts here!');
   }
 
   // Time

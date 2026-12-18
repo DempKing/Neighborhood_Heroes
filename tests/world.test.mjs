@@ -9,7 +9,6 @@ import {
   buy,
   doChore,
   lemonadeBuyChance,
-  PITCH_ROUNDS,
   recycleCans,
   weatherFor,
 } from '../src/game/economy.js';
@@ -63,25 +62,30 @@ test('stats grow with age and stay in range', () => {
     if (k.hidden.growth_curve === 'Steady Climber') assert.ok(later.SPD >= now.SPD);
   }
 });
-test('parents: small asks are a gamble, $20-$100 need good answers, over $100 is a no', () => {
+test('parents: $1-$20, and the more you ask for the less likely they say yes', () => {
   const s = newGame(opts());
-  assert.ok(askChance(s, 3) > 0.9);
-  const big = askParents(s, 150);
-  assert.equal(big.ok, false);
-  assert.ok(big.big);
-  assert.ok(askParents(s, 2).cooldown);
-  const a = newGame(opts());
-  a.money = 0;
-  assert.ok(askParents(a, 20, 1).ok); // one good answer is enough for $20
-  assert.equal(a.money, 20);
-  const b = newGame(opts());
-  assert.equal(askParents(b, 60, 2).ok, false); // needs all three
-  const c = newGame(opts());
-  c.money = 0;
-  assert.ok(askParents(c, 100, PITCH_ROUNDS.length).ok);
-  assert.equal(c.money, 100);
-  c.time.day += 30;
-  assert.equal(askParents(c, 50, PITCH_ROUNDS.length).ok, false); // only once for the team
+  assert.ok(askChance(s, 1) > 0.9);
+  assert.ok(askChance(s, 20) < 0.25);
+  for (let a = 2; a <= 20; a++) assert.ok(askChance(s, a) < askChance(s, a - 1), `$${a}`);
+  assert.equal(askChance(s, 21), 0);
+  assert.equal(askParents(s, 50).ok, false); // over $20 is always a no
+  const before = s.money;
+  const r = askParents(s, 1);
+  assert.ok(r.ok);
+  assert.equal(s.money, before + 1);
+  assert.ok(askParents(s, 1).cooldown); // a couple of days between asks
+  // Over many days, small asks pay off far more often than big ones.
+  const rate = (amount) => {
+    const g = newGame(opts());
+    let yes = 0;
+    for (let i = 0; i < 200; i++) {
+      g.parents.nextAskDay = 0;
+      g.time.day = i + 1;
+      if (askParents(g, amount).ok) yes++;
+    }
+    return yes / 200;
+  };
+  assert.ok(rate(2) > 0.8 && rate(20) < 0.3, `${rate(2)} vs ${rate(20)}`);
   const d = newGame(opts());
   d.money = 0;
   for (let i = 0; i < 4; i++) doChore(d);
@@ -116,4 +120,30 @@ test('school: quiz has 4 options with a valid answer, seat chart has the player'
   weeklyGradeCheck(s);
   weeklyGradeCheck(s);
   assert.ok(s.school.sportsBan);
+});
+test('joining the league is free: talk Mom, Dad and the commissioner into it', async () => {
+  const { finishTalk, talkDone, talkReady, TALKS } = await import('../src/game/talks.js');
+  const { canRegister, register, registrationChecklist, signKid } = await import('../src/game/team.js');
+  const s = newGame(opts('soccer'));
+  s.money = 0;
+  const right = (id) => TALKS[id].rounds.map((r) => r.options.findIndex((o) => o.good));
+  assert.ok(!registrationChecklist(s).some((c) => /\$/.test(c.label)), 'no prices on the checklist');
+  // One wrong answer: Mom says try again tomorrow.
+  const wrong = right('shirts');
+  wrong[1] = (wrong[1] + 1) % 3;
+  assert.equal(finishTalk(s, 'shirts', wrong).ok, false);
+  assert.equal(talkReady(s, 'shirts'), false);
+  assert.equal(finishTalk(s, 'shirts', right('shirts')).ok, false, 'not again today');
+  s.time.day += 1;
+  assert.ok(finishTalk(s, 'shirts', right('shirts')).ok);
+  assert.ok(finishTalk(s, 'setup', right('setup')).ok);
+  assert.ok(s.team.setup);
+  for (const k of KIDS.filter((k) => k.grade_at_start === 3 && !s.kids[k.id].team).slice(0, 6))
+    signKid(s, k.id);
+  assert.ok(canRegister(s).ok);
+  assert.equal(register(s).ok, false, 'the commissioner still has questions');
+  assert.ok(finishTalk(s, 'league', right('league')).ok);
+  assert.ok(register(s).ok);
+  assert.equal(s.money, 0, 'it cost nothing');
+  assert.ok(talkDone(s, 'league'));
 });

@@ -24,6 +24,7 @@ import {
   yearOf,
 } from './state.js';
 import { bestPosition, heightScore, letter, letterRange, positionRating } from './stats.js';
+import { talkDone, talkText, TALKS } from './talks.js';
 import { dayInfo, seasonId } from './time.js';
 
 /** Every grade has its own league (Grade 3 League for third graders, and so on). `prize` picks the prize-money table. */
@@ -215,9 +216,12 @@ export function kidOverall(state, id) {
 }
 
 // Registration
+// Joining the league costs nothing: you get there by talking Mom, Dad and the
+// league commissioner into it (see talks.js).
 export function registrationChecklist(state) {
   const sp = SPORTS[state.team.sport];
   const info = dayInfo(state.time.day);
+  const label = (id) => talkText(state, TALKS[id].label);
   return [
     {
       id: 'roster',
@@ -225,31 +229,21 @@ export function registrationChecklist(state) {
       done: state.team.roster.length >= sp.minRoster,
       detail: `${state.team.roster.length}/${sp.minRoster}`,
     },
-    {
-      id: 'shirts',
-      label: `${sp.minRoster} team shirts ($${sp.shirtCost} each at Sporting Goods in the mall)`,
-      done: state.team.shirts >= Math.max(sp.minRoster, state.team.roster.length),
-      detail: `${state.team.shirts}/${Math.max(sp.minRoster, state.team.roster.length)}`,
-    },
-    {
-      id: 'setup',
-      label: `Field setup: ${UPGRADES.goals.names[state.team.sport][0]} ($${sp.setupCost})`,
-      done: state.team.setup,
-      cost: sp.setupCost,
-    },
-    {
-      id: 'fee',
-      label: entryFee(state)
-        ? `League entry fee ($${sp.entryFee}) at the Library league desk`
-        : 'Register at the Library league desk (FREE: you signed up for this season)',
-      done: isRegistered(state),
-      cost: entryFee(state),
-    },
+    { id: 'shirts', label: label('shirts'), done: talkDone(state, 'shirts'), talk: 'shirts' },
+    { id: 'setup', label: label('setup'), done: talkDone(state, 'setup'), talk: 'setup' },
     {
       id: 'window',
       label: 'A league season with games left (join any time up to week 11)',
       done: isRegistered(state) || (!!info.season && info.season.week <= REGISTER_LAST_WEEK),
       detail: info.season ? `${info.season.name} week ${info.season.week}` : 'Summer break',
+    },
+    {
+      id: 'register',
+      label: talkDone(state, 'league')
+        ? 'Register at the Library league desk (free)'
+        : `${label('league')} (free)`,
+      done: isRegistered(state),
+      talk: talkDone(state, 'league') ? null : 'league',
     },
   ];
 }
@@ -260,42 +254,24 @@ export function isRegistered(state) {
   return state.team.registered && state.team.registeredSeason === seasonId(state.time.day);
 }
 
-/** This season's league entry fee: free when you signed up for the season through sign-ups. */
-export function entryFee(state) {
-  return state.team.freeEntrySid && state.team.freeEntrySid === seasonId(state.time.day)
-    ? 0
-    : SPORTS[state.team.sport].entryFee;
-}
-
-/** Can the team register for the league? (and why not) */
+/** Is everything but the league desk itself done? (and if not, why) */
 export function canRegister(state) {
-  const list = registrationChecklist(state);
-  const missing = list.filter((c) => c.id !== 'fee' && !c.done);
   if (state.scandal.expelledUntil && seasonId(state.time.day) <= state.scandal.expelledUntil)
     return { ok: false, reason: 'Your team is expelled from the league this season.' };
+  const missing = registrationChecklist(state).filter((c) => c.id !== 'register' && !c.done);
   if (missing.length) return { ok: false, reason: missing.map((m) => m.label).join('; ') };
-  if (state.money < entryFee(state)) return { ok: false, reason: 'Not enough money for the entry fee.' };
   return { ok: true };
 }
 
-/** Registers the team for the league. */
+/** Registers the team for the league (free, once the commissioner has signed off). */
 export function register(state) {
   const c = canRegister(state);
   if (!c.ok) return c;
-  state.money -= entryFee(state);
+  if (!talkDone(state, 'league'))
+    return { ok: false, reason: "Answer Commissioner Gertrude's questions first." };
   state.team.registered = true;
   state.team.registeredSeason = seasonId(state.time.day);
   addLog(state, `Registered the ${state.team.name} for the ${playerBand(state).name}!`);
-  return { ok: true };
-}
-
-/** Buys the equipment the sport needs (a one-time setup cost). */
-export function buySetup(state) {
-  const cost = SPORTS[state.team.sport].setupCost;
-  if (state.team.setup) return { ok: false, reason: 'Already set up.' };
-  if (state.money < cost) return { ok: false, reason: 'Not enough money.' };
-  state.money -= cost;
-  state.team.setup = true;
   return { ok: true };
 }
 
