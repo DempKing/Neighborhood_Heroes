@@ -80,7 +80,7 @@ function navScope(game) {
   const panel = $('#panel');
   if (panel.childElementCount && game && (game.talking || ['class', 'stand', 'tryout'].includes(game.mode)))
     return panel;
-  // During a match the speed / skip buttons are the menu.
+  // During a watched match the speed / skip buttons are the menu (a played match is gameplay).
   const mh = document.querySelector('.match-hud');
   if (game && game.mode === 'match' && mh) return mh;
   return null;
@@ -209,7 +209,10 @@ function setupTouch(engine, getGame) {
   // Keep the controls in sync with what's on screen.
   setInterval(() => {
     const g = getGame();
-    const playing = !!g && !navScope(g) && ['free', 'mow', 'paper'].includes(g.mode);
+    const playing =
+      !!g &&
+      !navScope(g) &&
+      (['free', 'mow', 'paper'].includes(g.mode) || (g.mode === 'match' && g.livePlay));
     touchLayer.classList.toggle('playing', playing);
     zone.classList.toggle('hidden', !playing || g.mode === 'paper');
     ctx.classList.toggle('hidden', !playing || g.mode !== 'paper');

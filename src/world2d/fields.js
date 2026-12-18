@@ -428,6 +428,7 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
     return [hx + ux * d - uz * off, hz + uz * d + ux * off];
   };
   info.home = { x: hx, z: hz };
+  info.fenceR = R;
   info.bases = [at(45, bd), at(0, bd * Math.SQRT2), at(-45, bd)].map(([x, z]) => ({ x, z }));
   info.mound = { x: hx + bd * 0.707 * 0.95, z: hz };
   // Grass fan out to the fence, then the dirt infield "skin" and the grass infield.

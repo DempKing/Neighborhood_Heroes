@@ -24,6 +24,7 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 - **Keyboard & mouse:** WASD or arrows to walk (Shift to run), or click the ground to walk there (click a kid, door or counter to walk over and use it). **E** to talk and interact. **M** for the town map. **Tab** for your phone (a home screen of apps: Team, League, Social, Bank, School, Maps and more). **I** opens your backpack. **Z** passes time, including skipping to your next game. Drag the mouse or use Q/R to turn the camera, and the mouse wheel to zoom. **Esc** closes windows.
 - **Touch (phones & tablets):** drag anywhere on the left side for a thumbstick (push it to the edge to run), tap the ✋ button to talk or interact, drag the right side to look around, tap the ground to walk there, pinch to zoom. The paper route gets big throw buttons. Settings → Controls can force touch controls on or off.
 - **Controller:** left stick to walk (RT to run), right stick for the camera, **A** talk / select, **B** back, **X** clutch moments, **Y** map, **Start** phone, **LB/RB** turn the camera, switch phone apps and throw papers. Every menu works with the d-pad: it moves a highlight and A presses it.
+- **On game day** you play the match yourself: move with WASD / arrows / the stick, **Shift** (RT, or push the touch stick to the edge) to sprint, **E** (A) to pass or switch to the teammate nearest the ball, **Space** (X) to shoot, tackle, steal, pull a flag, pitch or swing, **Esc** (B) to pause. Touch screens get Pass, Shoot and Sprint buttons. You can still choose to just watch a simulated game, or sim the rest of a game from the pause menu.
 
 ## What's in this build
 
@@ -77,7 +78,7 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 
 - **One league per grade** (the Grade 3 League for third graders), with up to **8 teams** counting yours. Season stats (goals, assists, saves...), league leaders, team OVR ratings, and an MVP plus stat awards at season's end. The 10-week season is a round robin with no byes. **They sign free agents before each season**, competing with you for the same kids. Some kids are poachable, and some are loyal to their team.
 - Preseason registration, then 8 Saturday games, then semifinals and a final. The game simulation is event-based for all four sports.
-- **Game day:** both teams take the field in uniform with fans watching. Play-by-play commentary gets better as you upgrade your announcer, and the scoreboard updates live. **Clutch moments put you in control** with a timing minigame that decides the play.
+- **Game day:** both teams take the field in uniform with fans watching, and **you play the match yourself**: soccer (passing, shooting, tackles, saves, throw-ins, corners, goal kicks, offsides), basketball (shot meter, threes, steals, blocks, rebounds, shot clock), flag football (snap, routes, throws, interceptions, flag pulls, downs, extra points) and baseball (pitch and swing timing, fly outs, force outs, base running, home runs). Or choose to just watch: the simulated game has play-by-play commentary that gets better as you upgrade your announcer, and **clutch moments** with a timing minigame.
 - **Knowledge from past runs** (toggle on the new-game screen and in Settings): pick one of your saves to remember. The new run replaces that save, and you start knowing every kid you knew there (names, scouted stats, routines, likes, traits), though they don't know you. Social's 🧠 Scouted filter lists everyone you've scouted.
 - **Phone calls:** every kid you meet gives you their number. Call them from Contacts, Calls or their Social profile.
 - **Season sign-ups** after each Crest Cup: pick next season's sport (free) from the ones you haven't played this school year, then recruit a new team, or skip to next school year. Kid stat cards star the skills that matter in the current sport.
@@ -94,7 +95,6 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 - The **High School League**, school sanctioning and state eligibility rules.
 - Facility tiers beyond the backyard and basement: offices, buying land, building a stadium.
 - Running more than one sport's team at once.
-- **Fully playable arcade sports.** Right now games are simulated and you control the clutch moments.
 - Unique hand-written dialogue per kid, music, and voice acting. Dialogue is currently written per personality.
 - Production art. Characters (painted faces, sculpted bodies, 30 hair styles grown from the head shape, real caps/beanies/bucket hats, 11 tops and 7 bottoms), buildings and props are all built procedurally in code. They use PBR materials with procedural textures, an HDR sky and environment lighting, soft shadows, ambient occlusion, bloom and color grading. A commercial release would swap in artist-modeled assets on top of the same data.
 - Teen appearances change in height and proportions only. There are no new outfits yet.
