@@ -1,5 +1,5 @@
 // The character creator's backdrop: a freshly mowed backyard lawn drawn as a
-// seamless pixel-art tile (mowing stripes, grass tufts, a few clovers and
+// seamless pixel-art tile (mowing stripes, a few small grass tufts and
 // daisies), and the chalk center circle and halfway line the kid stands on.
 // Drawn at ART_PPM art pixels per meter, like every other piece of scenery.
 import { mixRgb } from './pix.js';
@@ -36,63 +36,25 @@ export function lawnTile() {
   };
   const stripeOf = (y) => (Math.floor((((y % TH) + TH) % TH) / STRIPE) % 2 ? DARK : LIGHT);
   for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) set(x, y, stripeOf(y).b);
-  // where stripes meet, the mower leaves a soft 1 px step of the in-between shade
-  const seam = mixRgb(LIGHT.b, DARK.b, 0.5);
-  for (let y = 0; y < TH; y += STRIPE) for (let x = 0; x < TW; x += 2) set(x, y, seam);
   const r = rng(7);
-  // grass tufts: little V and Y shapes of blades, dark with a light tip
-  for (let i = 0; i < 150; i++) {
+  // a light sprinkle of small grass tufts (a V of two blades), kept sparse and
+  // only a shade off the stripe so the lawn reads freshly mowed, not weedy
+  for (let i = 0; i < 26; i++) {
     const x = Math.floor(r() * TW);
     const y = Math.floor(r() * TH);
     const P = stripeOf(y);
-    const kind = Math.floor(r() * 3);
-    if (kind === 0) {
-      // V
-      set(x, y, P.tuft);
-      set(x - 1, y - 1, P.tuft);
-      set(x + 1, y - 1, P.tuft);
-      set(x - 1, y - 2, P.tip);
-      set(x + 1, y - 2, P.tip);
-    } else if (kind === 1) {
-      // three blades
-      set(x, y, P.tuft);
-      set(x, y - 1, P.tuft);
-      set(x, y - 2, P.tip);
-      set(x - 1, y, P.tuft);
-      set(x - 2, y - 1, P.tip);
-      set(x + 1, y, P.tuft);
-      set(x + 2, y - 1, P.tip);
-    } else {
-      // a single tall blade
-      set(x, y, P.deep);
-      set(x, y - 1, P.tuft);
-      set(x + 1, y - 2, P.tip);
-    }
-  }
-  // clover patches: three round leaves, a shade darker, with a lit top-left pixel
-  for (let i = 0; i < 6; i++) {
-    const x = Math.floor(r() * TW);
-    const y = Math.floor(r() * TH);
-    const P = stripeOf(y);
-    for (const [lx, ly] of [
-      [0, 0],
-      [3, 0],
-      [1, 2],
-    ]) {
-      set(x + lx, y + ly, P.deep);
-      set(x + lx + 1, y + ly, P.deep);
-      set(x + lx, y + ly + 1, P.deep);
-      set(x + lx + 1, y + ly + 1, P.tuft);
-      set(x + lx, y + ly, P.tip);
-    }
+    const blade = mixRgb(P.b, P.tuft, 0.7);
+    set(x, y, blade);
+    set(x - 1, y - 1, blade);
+    set(x + 1, y - 1, mixRgb(P.b, P.tip, 0.7));
   }
   // a few daisies and dandelions
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 4; i++) {
     const x = Math.floor(r() * TW);
     const y = Math.floor(r() * TH);
     const P = stripeOf(y);
     set(x, y + 2, P.deep);
-    if (i % 3 === 2) {
+    if (i === 3) {
       set(x, y, '#ffd84a');
       set(x + 1, y, '#f2b632');
       set(x, y + 1, '#e9a92a');
