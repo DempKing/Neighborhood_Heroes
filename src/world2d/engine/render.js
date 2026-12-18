@@ -1,6 +1,7 @@
 // Engine rendering: cached map tiles, sorted items, fading walls in front of the player, markers and name tags.
 import { compileNode, facePath, forCells, GRID, INK, nameplateCanvas, TILE_PX, unionBox } from '../engine.js';
 import { grassDecor } from '../paint.js';
+import { ART_PPM } from '../pixel/pix.js';
 import { drawItem, IDENT, nodeMatrix, order, overlaps, PY, PZ } from '../project.js';
 
 // Render
@@ -61,6 +62,21 @@ export function drawGrass(engine, c, g, rect, px) {
   grassDecor(c, rect, px);
   c.restore();
 }
+/**
+ * A pixel-art ground under an empty world (the character creator's lawn): a
+ * tile repeated from the world origin, and an optional piece of art centered on
+ * it, both at the same whole-number pixel scale as the sprites.
+ */
+function drawBackdrop(engine, ctx, A, OX, OY) {
+  const bd = engine.backdrop;
+  const k = Math.max(1, Math.round(A / ART_PPM));
+  if (!bd.pattern) bd.pattern = ctx.createPattern(bd.tile, 'repeat');
+  ctx.setTransform(k, 0, 0, k, OX, OY);
+  ctx.fillStyle = bd.pattern;
+  ctx.fillRect(-OX / k - 1, -OY / k - 1, engine.canvas.width / k + 2, engine.canvas.height / k + 2);
+  if (bd.center) ctx.drawImage(bd.center.canvas, -bd.center.ax, -bd.center.ay);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
 /** Draws one frame. */
 export function render(engine) {
   const ctx = engine.ctx;
@@ -85,6 +101,7 @@ export function render(engine) {
   const Y0 = -OY / A;
   const Y1 = (engine.canvas.height - OY) / A;
   ctx.imageSmoothingEnabled = false;
+  if (engine.backdrop && !focus) drawBackdrop(engine, ctx, A, OX, OY);
   const tppm = A;
   const TILE = TILE_PX / tppm;
   for (let ty = Math.floor(Y0 / TILE); ty <= Math.floor(Y1 / TILE); ty++) {

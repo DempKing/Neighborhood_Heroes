@@ -12,9 +12,10 @@ import {
 import { knowledgeOn } from '../game/knowledge.js';
 import { listSlots } from '../game/state.js';
 import { statRelevance } from '../game/stats.js';
-import { Builder, EYES, HAIR, OUTFIT, SKIN } from '../world2d/build.js';
+import { EYES, HAIR, OUTFIT, SKIN } from '../world2d/build.js';
 import { BOTTOMS, HAIR_STYLES, PANTS_COLORS, SHOE_COLORS, SHOE_TYPES, TOPS } from '../world2d/looks.js';
-import { PY } from '../world2d/project.js';
+import { PY, PZ } from '../world2d/project.js';
+import { chalkCircle, lawnTile } from '../world2d/pixel/lawn.js';
 import * as THREE from '../world2d/three2d.js';
 import { sfx } from './audio.js';
 import { knowledgeRow } from './creator/title.js';
@@ -121,13 +122,16 @@ export function showCreator(engine, onDone, slot = null) {
     colors: ['#e63946', '#ffffff'],
   };
 
-  // preview world: a little grass platform
-  const group = new THREE.Group();
-  const b = new Builder();
-  b.box(40, 0.1, 40, '#7cc35b', 0, -0.1, 0, { mat: 'grass' });
-  group.add(b.mesh());
+  // preview world: a freshly mowed pixel-art lawn, the kid on a chalk center spot
   engine.loadWorld(
-    { group, colliders: [], interact: [], zones: {}, spawn: { x: 0, z: 0, rot: 0 } },
+    {
+      group: new THREE.Group(),
+      colliders: [],
+      interact: [],
+      zones: {},
+      spawn: { x: 0, z: 0, rot: 0 },
+      backdrop: { tile: lawnTile(), center: chalkCircle(32, PZ, 600) },
+    },
     { x: 0, z: 0, rot: 0 },
   );
   engine.setTimeOfDay(13 * 60, false);
