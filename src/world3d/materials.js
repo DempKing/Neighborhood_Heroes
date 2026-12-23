@@ -3,6 +3,7 @@
 // between the camera and you turns see-through (uEye / uYou), without touching
 // a single mesh.
 import * as THREE from 'three';
+import * as F from './figureShader.js';
 import { texture, TEX_SIZE } from './textures.js';
 
 /** Uniforms shared by every world material (updated once per frame by the engine). */
@@ -62,7 +63,7 @@ void nhCut() {
 }
 `;
 
-/** Hooks a material into the shared uniforms. kind: 'world' | 'char' | 'sway' | 'water' | 'window'. */
+/** Hooks a material into the shared uniforms. kind: 'world' | 'figure' (characters) | 'char' (things on them) | 'sway' | 'water' | 'window'. */
 export function patch(m, kind = 'world') {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -79,10 +80,22 @@ export function patch(m, kind = 'world') {
         transformed.x += sin(uTime * 1.5 + nhW.x * 0.5 + nhW.z * 0.4) * nhH;
         transformed.y += sin(uTime * 1.9 + nhW.x * 0.8) * nhH * 0.4;`,
       );
+    if (kind === 'figure')
+      vs = vs
+        .replace('#include <common>', `#include <common>\n${F.FIGURE_VERT_HEAD}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${F.FIGURE_VERT}`);
     vs = vs.replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_WORLD}`);
     sh.vertexShader = vs;
     let fs = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`);
-    if (kind !== 'char') fs = fs.replace('#include <map_fragment>', `nhCut();\n#include <map_fragment>`);
+    if (kind !== 'char' && kind !== 'figure')
+      fs = fs.replace('#include <map_fragment>', `nhCut();\n#include <map_fragment>`);
+    if (kind === 'figure')
+      fs = fs
+        .replace('void main() {', `${F.FIGURE_FRAG_HEAD}\nvoid main() {`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${F.FIGURE_COLOR}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${F.FIGURE_ROUGH}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${F.FIGURE_NORMAL}`)
+        .replace('#include <opaque_fragment>', `${F.FIGURE_OUT}\n#include <opaque_fragment>`);
     if (kind === 'char')
       fs = fs.replace(
         '#include <opaque_fragment>',
@@ -173,6 +186,7 @@ const DEFS = {
   rubber: {},
   shoe: { rough: 0.45 },
   char: { kind: 'char' },
+  figure: { kind: 'figure', rough: 0.9 },
   water: { tex: 'water', kind: 'water', rough: 0.25 },
 };
 /** Flat things lying on the ground don't cast shadows. */
