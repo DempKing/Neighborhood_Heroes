@@ -1,206 +1,306 @@
-// Painted faces: big glossy eyes, brows and a mouth on a curved patch over the
-// front of the head. Each face has an open-eyed, a blinking and a talking version.
+// The shape of the head, and the soft painted parts of a face (mouth, cheeks,
+// freckles) on a thin patch over the front of it. Eyes, lids, brows and ears
+// are sculpted in figureHead.js. Each face has a resting and a talking version.
 import * as THREE from 'three';
-import { BROW_DARK, HAIR } from '../../art/charstyle/palette.js';
 import { mix, shade } from './build.js';
 
-const S = 512;
-/** The patch of the head the face is painted on (radians around the front). */
-const ARC = { phi: 2.3, top: 0.42, len: 1.95 };
-const U = 100 / 1.0; // drawing units per radian
-
-const INK = '#2b1d1a';
-
-const BROWS = {
-  soft: [2, -3, 0],
-  high: [5, -5, 6],
-  level: [0, -1, 0],
-  cocked: [0, -1, 0, 7],
-  angry: [-6, 0, -3],
-  worried: [7, -1, 2],
-  sly: [-4, 0, -4, 5],
+const bell = (x, s) => Math.exp(-(x * x) / (2 * s * s));
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 };
+
+/** Where things sit on the head: azimuth and elevation in radians from its middle. */
+export const SPOT = { eyeA: 0.45, eyeE: -0.17, noseE: -0.42, mouthE: -0.74 };
+
+/** Mouths: half width, how high the left and right corners sit, and how far it opens (all in radians). */
+const MOUTHS = {
+  smile: [0.38, 0.13, 0.13, 0],
+  smirk: [0.36, 0.05, 0.14, 0],
+  small: [0.29, 0.08, 0.08, 0],
+  flat: [0.31, 0.015, 0.015, 0],
+  frown: [0.3, -0.07, -0.07, 0],
+  half: [0.35, 0.08, 0.12, 0],
+  open: [0.32, 0.12, 0.12, 0.17],
+  grin: [0.35, 0.12, 0.12, 0.19],
+  talk: [0.24, 0.05, 0.05, 0.19],
+};
+/** Which of the mouths a character has when it isn't talking. */
+export function mouthOf(sp) {
+  const toothy = sp.acc.includes('braces') || sp.acc.includes('missing front tooth');
+  if (toothy && sp.mouth !== 'open' && sp.mouth !== 'grin') return 'open';
+  return MOUTHS[sp.mouth] ? sp.mouth : 'half';
+}
+
+/** The little forms of a face, as how far the skin stands out (in head sizes). */
+function features(a, e, mouth) {
+  const m = Math.abs(a);
+  let r = 0;
+  // brow bone, eye sockets, the apples of the cheeks
+  r += 0.022 * bell(m - 0.42, 0.24) * bell(e - 0.2, 0.1);
+  r -= 0.075 * bell(m - SPOT.eyeA, 0.21) * bell(e - SPOT.eyeE - 0.02, 0.17);
+  r += 0.05 * bell(m - 0.72, 0.28) * bell(e + 0.55, 0.22);
+  // nose: hardly any bridge, a round button that tucks under, two small wings
+  const ne = e - SPOT.noseE;
+  const na = a / Math.max(0.3, Math.cos(e));
+  r += 0.018 * bell(a, 0.08) * bell(e + 0.2, 0.12);
+  r += 0.16 * Math.exp(-(((na * na) / 0.0135 + (ne * ne) / (ne > 0 ? 0.0115 : 0.0078)) ** 1.35) * 0.62);
+  r += 0.042 * bell(m - 0.13, 0.038) * bell(ne + 0.022, 0.042);
+  r -= 0.012 * bell(m - 0.205, 0.03) * bell(ne + 0.02, 0.05);
+  // mouth: it follows the smile, with a fuller lower lip and tucked-in corners
+  const [w, left, right, gape] = MOUTHS[mouth];
+  const lips = gape ? 0.25 : 1; // teeth lie flat
+  const t = a / w;
+  const d = e - SPOT.mouthE - (a < 0 ? left : right) * t * t;
+  const near = smooth(1.2, 0.55, Math.abs(t));
+  r += 0.018 * bell(a, 0.34) * bell(e - SPOT.mouthE, 0.17);
+  r += lips * 0.012 * bell(d - 0.045, 0.028) * near * (1 - 0.3 * bell(a, 0.035));
+  r += lips * 0.02 * bell(d + 0.05, 0.032) * smooth(0.95, 0.2, Math.abs(t));
+  r -= lips * 0.024 * bell(d, 0.02) * near;
+  r -= 0.03 * bell(Math.abs(t) - 1.12, 0.14) * bell(d, 0.05);
+  // the groove above the lip, the dip below it, and the chin
+  r -= 0.012 * bell(a, 0.035) * bell(e - SPOT.mouthE - 0.15, 0.045);
+  r -= 0.022 * bell(a, 0.2) * bell(e - SPOT.mouthE + 0.17, 0.045);
+  r += 0.03 * bell(a, 0.28) * bell(e + 1.06, 0.13);
+  return r;
+}
+
+/**
+ * A point of the unit head, k times out from its surface: a = azimuth (0 = front,
+ * + = +x), e = elevation. Above the eyes it is a plain egg (hair and hats rely on
+ * that); below it are the features of a face with the given mouth.
+ */
+export function headAt(a, e, k = 1, mouth = 'half') {
+  const ce = Math.cos(e);
+  const front = Math.max(0, Math.cos(a));
+  let x = Math.sin(a) * ce;
+  let y = Math.sin(e) * 0.97;
+  let z = Math.cos(a) * ce * 0.96;
+  const r = 1 + (Math.abs(a) < 1.6 && e < 0.6 ? features(a, e, mouth) : 0);
+  x *= r;
+  y *= r;
+  z *= r;
+  if (e < 0) {
+    const t = Math.min(1, -e / 1.35);
+    x *= 1 + 0.075 * Math.sin(t * Math.PI) - 0.1 * t * t;
+    z *= z > 0 ? 1 + 0.1 * smooth(0.2, 0.75, t) * front : 1 - 0.24 * smooth(0, 0.8, t);
+    y *= 1 + 0.07 * t;
+  }
+  return [x * k, y * k, z * k];
+}
+
+const S = 512;
+/** The part of the head the patch covers (radians). */
+const ARC = { a: 0.98, top: -0.12, bottom: -1.12 };
+const shapes = new Map();
+/** The patch for a mouth, as a unit geometry. */
+export function facePatch(mouth) {
+  if (shapes.has(mouth)) return shapes.get(mouth);
+  const nu = 40;
+  const nv = 34;
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let j = 0; j <= nv; j++)
+    for (let i = 0; i <= nu; i++) {
+      const q = (i / nu) * 2 - 1;
+      const a = (0.55 * q + 0.45 * q * q * q) * ARC.a; // finer around the nose and lips
+      const e = ARC.bottom + (j / nv) * (ARC.top - ARC.bottom);
+      pos.push(...headAt(a, e, 1.008, mouth));
+      uv.push(a / ARC.a / 2 + 0.5, j / nv);
+      if (i < nu && j < nv) {
+        const n = j * (nu + 1) + i;
+        idx.push(n, n + 1, n + nu + 1, n + 1, n + nu + 2, n + nu + 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  shapes.set(mouth, g);
+  return g;
+}
 
 function paint(sp, variant) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const c = cv.getContext('2d');
-  // origin = the middle of the face (eye line), y down, 100 units = 1 radian
-  c.setTransform(S / (ARC.phi * U), 0, 0, S / (ARC.len * U), S / 2, ((Math.PI / 2 - ARC.top) / ARC.len) * S);
+  // 100 units = 1 radian, origin on the mouth, y down
+  const kx = S / (ARC.a * 200);
+  const ky = S / ((ARC.top - ARC.bottom) * 100);
+  c.setTransform(kx, 0, 0, ky, S / 2, (ARC.top - SPOT.mouthE) * 100 * ky);
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  const adult = sp.band === 'adult';
-  const old = adult || sp.band === 'g78';
-  const has = (a) => sp.acc.some((x) => x.startsWith(a));
   const skin = sp.skin[0];
-  const line = (pts, color, w) => {
+  const blush = sp.skin[2];
+  const dark = mix(sp.skin[1], '#3a0f12', 0.55);
+  const lip = mix(skin, mix(blush, '#a03038', 0.3), 0.42);
+  const curve = (p, color, w) => {
     c.beginPath();
-    c.moveTo(pts[0], pts[1]);
-    if (pts.length === 4) c.lineTo(pts[2], pts[3]);
-    else c.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]);
+    c.moveTo(p[0], p[1]);
+    c.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]);
     c.strokeStyle = color;
     c.lineWidth = w;
     c.stroke();
   };
-  const oval = (x, y, rx, ry, fill, rot = 0) => {
-    c.beginPath();
-    c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-    c.fillStyle = fill;
-    c.fill();
-  };
-  // rosy cheeks
-  for (const sd of [-1, 1]) {
-    const g = c.createRadialGradient(sd * 57, 27, 1, sd * 57, 27, 19);
-    g.addColorStop(0, `${sp.skin[2]}b0`);
-    g.addColorStop(1, `${sp.skin[2]}00`);
-    c.fillStyle = g;
-    c.fillRect(sd * 57 - 20, 6, 40, 42);
-    if (sp.acc.includes('freckles'))
-      for (const [x, y] of [
-        [46, 18],
-        [54, 22],
-        [62, 17],
-        [50, 27],
-      ])
-        oval(sd * x, y, 1.9, 1.9, shade(sp.skin[1], 0.92));
-  }
-  // eyes
-  const ex = adult ? 34 : 38;
-  const rx = adult ? 13 : old ? 16 : 18;
-  const ry = adult ? 17 : old ? 22 : 25;
-  const patch = has('eye patch');
-  const lookX = sp.eyeMod === 'aside' ? -4 : 0;
-  const lookY = sp.eyeMod === 'up' ? -4 : 0;
-  const dark = mix(sp.eyes, '#140b10', 0.72);
-  for (const sd of [-1, 1]) {
-    if (patch && sd < 0) continue;
-    const x = sd * ex;
-    if (variant === 'blink') {
-      line([x - rx, 3, x, 11, x + rx, 3], INK, 5);
-      continue;
-    }
+  const glow = (x, y, rx, ry, color, alpha) => {
     c.save();
-    c.beginPath();
-    c.ellipse(x, 0, rx, ry, 0, 0, Math.PI * 2);
-    c.clip();
-    c.fillStyle = '#fffdf8';
-    c.fillRect(x - rx, -ry, rx * 2, ry * 2);
-    // a big iris that nearly fills the eye, lit from below
-    const ix = x + lookX - sd * 1.5;
-    const iy = lookY + 1.5;
-    const g = c.createLinearGradient(0, iy - ry, 0, iy + ry);
-    g.addColorStop(0, dark);
-    g.addColorStop(0.45, mix(sp.eyes, dark, 0.35));
-    g.addColorStop(1, mix(sp.eyes, '#ffffff', 0.32));
-    oval(ix, iy, rx * 0.84, ry * 0.86, g);
-    oval(ix, iy - 1, rx * 0.42, ry * 0.46, '#17090c');
-    oval(ix - rx * 0.32, iy - ry * 0.38, rx * 0.3, ry * 0.26, '#ffffff');
-    oval(ix + rx * 0.34, iy + ry * 0.4, rx * 0.14, ry * 0.12, 'rgba(255,255,255,0.85)');
-    // soft shadow of the upper lid
-    c.fillStyle = 'rgba(40,20,40,0.22)';
-    c.beginPath();
-    c.ellipse(x, -ry * 1.05, rx * 1.3, ry * 0.5, 0, 0, Math.PI * 2);
-    c.fill();
-    if (sp.eyeMod === 'lids' || sp.brow === 'sly') {
-      c.fillStyle = skin;
-      c.fillRect(x - rx - 2, -ry - 2, rx * 2 + 4, ry * 0.72);
-    }
+    c.translate(x, y);
+    c.scale(rx, ry);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    const hex = (q) =>
+      color +
+      Math.round(q * 255)
+        .toString(16)
+        .padStart(2, '0');
+    g.addColorStop(0, hex(alpha));
+    g.addColorStop(0.5, hex(alpha * 0.55));
+    g.addColorStop(1, hex(0));
+    c.fillStyle = g;
+    c.fillRect(-1, -1, 2, 2);
     c.restore();
-    // upper lash line
-    const lid = sp.eyeMod === 'lids' || sp.brow === 'sly';
-    if (lid) line([x - rx, -ry * 0.34, x + rx, -ry * 0.34], INK, 5);
-    else {
-      c.beginPath();
-      c.ellipse(x, 0.5, rx + 0.5, ry + 0.5, 0, Math.PI * 1.08, Math.PI * 1.92);
-      c.strokeStyle = INK;
-      c.lineWidth = 5;
-      c.stroke();
-    }
-    c.beginPath();
-    c.ellipse(x, 0.5, rx + 0.3, ry + 0.3, 0, 0, Math.PI * 2);
-    c.strokeStyle = 'rgba(43,29,26,0.45)';
-    c.lineWidth = 1.6;
-    c.stroke();
-  }
-  if (patch) {
-    line([-100, -40, 90, -8], INK, 5);
-    oval(-ex, 2, 20, 21, INK);
-    oval(-ex - 5, -6, 6, 4, '#54464c');
-  }
-  // brows
-  const light = ['blonde', 'platinum blonde', 'strawberry blonde', 'white', 'gray'].some(
-    (n) => HAIR[n] === sp.hair,
-  );
-  const browC = light ? mix(sp.hair[1], BROW_DARK, 0.45) : mix(sp.hair[1], INK, 0.15);
-  const [inner, arch, up, right] = BROWS[sp.brow] || BROWS.soft;
+  };
   for (const sd of [-1, 1]) {
-    const y = -ry - 10 - up - (sd > 0 && right ? right : 0);
-    line([sd * (ex - 12), y - inner, sd * ex, y + arch - 4, sd * (ex + 14), y + 2], browC, adult ? 6.5 : 6);
+    glow(sd * 60, -24, 30, 21, blush, 0.42);
+    if (sp.acc.includes('freckles'))
+      for (const [x, y, r] of [
+        [38, -33, 1.5],
+        [46, -27, 1.8],
+        [54, -34, 1.4],
+        [61, -26, 1.8],
+        [68, -33, 1.4],
+        [50, -19, 1.3],
+        [30, -28, 1.2],
+      ]) {
+        c.beginPath();
+        c.arc(sd * x, y, r, 0, 7);
+        c.fillStyle = shade(sp.skin[1], 0.9);
+        c.globalAlpha = 0.75;
+        c.fill();
+        c.globalAlpha = 1;
+      }
   }
-  // beard and mustache
-  if (sp.acc.includes('beard')) {
-    c.beginPath();
-    c.moveTo(-98, 0);
-    c.quadraticCurveTo(-84, 34, -48, 36);
-    c.quadraticCurveTo(0, 22, 48, 36);
-    c.quadraticCurveTo(84, 34, 98, 0);
-    c.lineTo(112, 130);
-    c.lineTo(-112, 130);
-    c.closePath();
-    c.fillStyle = sp.hair[0];
-    c.fill();
+  // under the nose: a soft shadow and two nostrils
+  const deep = mix(sp.skin[1], '#2a0c0c', 0.6);
+  glow(0, -18, 20, 6, sp.skin[1], 0.55);
+  for (const sd of [-1, 1]) {
+    glow(sd * 6.6, -21, 4.4, 2.2, deep, 0.7);
+    glow(sd * 20, -27, 4.5, 8, sp.skin[1], 0.4); // behind the wing of the nose
   }
-  if (sp.acc.includes('beard') || sp.acc.includes('mustache')) {
-    c.beginPath();
-    c.moveTo(0, 30);
-    c.bezierCurveTo(12, 24, 28, 28, 34, 40);
-    c.bezierCurveTo(22, 46, 8, 44, 0, 38);
-    c.bezierCurveTo(-8, 44, -22, 46, -34, 40);
-    c.bezierCurveTo(-28, 28, -12, 24, 0, 30);
-    c.fillStyle = sp.hair[1];
-    c.fill();
-  }
-  // mouth
-  const my = adult ? 51 : 44;
   const braces = sp.acc.includes('braces');
   const gap = sp.acc.includes('missing front tooth');
-  let m = variant === 'talk' ? 'talk' : sp.mouth;
-  if ((braces || gap) && !['open', 'grin', 'talk'].includes(m)) m = 'open';
+  const m = variant === 'talk' ? 'talk' : mouthOf(sp);
   if (m === 'open' || m === 'grin' || m === 'talk') {
-    const w = m === 'grin' ? 24 : m === 'talk' ? 13 : 18;
-    const d = m === 'grin' ? 22 : m === 'talk' ? 24 : 19;
+    const [w, , corner, deepness] = MOUTHS[m].map((v) => v * 100);
+    const d = deepness;
+    const y = -3;
+    const rise = corner - 3;
+    glow(0, y + d + 7, w * 0.9, 6, sp.skin[1], 0.55);
     c.beginPath();
-    c.moveTo(-w, my - 3);
-    c.quadraticCurveTo(0, my + 1, w, my - 3);
-    c.bezierCurveTo(w * 0.95, my + d * 0.85, w * 0.45, my + d, 0, my + d);
-    c.bezierCurveTo(-w * 0.45, my + d, -w * 0.95, my + d * 0.85, -w, my - 3);
+    c.moveTo(-w, y - rise);
+    c.quadraticCurveTo(0, y + rise * 0.7, w, y - rise);
+    c.bezierCurveTo(w * 0.94, y + d * 0.75, w * 0.5, y + d, 0, y + d);
+    c.bezierCurveTo(-w * 0.5, y + d, -w * 0.94, y + d * 0.75, -w, y - rise);
     c.closePath();
     c.save();
-    c.fillStyle = '#7a1f2b';
+    const g = c.createLinearGradient(0, y - rise, 0, y + d);
+    g.addColorStop(0, '#3d0d14');
+    g.addColorStop(1, '#7d2430');
+    c.fillStyle = g;
     c.fill();
     c.clip();
-    oval(0, my + d, w * 0.62, d * 0.42, '#f2747c');
-    c.fillStyle = '#ffffff';
-    c.fillRect(-w, my - 6, w * 2, m === 'talk' ? 9 : 12);
+    c.beginPath();
+    c.ellipse(0, y + d + 1, w * 0.6, d * 0.46, 0, 0, 7);
+    c.fillStyle = '#dd6a70';
+    c.fill();
+    // upper teeth follow the lip
+    const th = m === 'talk' ? 5 : 7;
+    c.beginPath();
+    c.moveTo(-w, y - rise - 2);
+    c.quadraticCurveTo(0, y + rise * 0.7 - 2, w, y - rise - 2);
+    c.lineTo(w * 0.86, y - rise * 0.4 + th * 0.6);
+    c.quadraticCurveTo(0, y + rise * 0.7 + th * 1.35, -w * 0.86, y - rise * 0.4 + th * 0.6);
+    c.closePath();
+    c.fillStyle = '#fffaf0';
+    c.fill();
     if (gap) {
-      c.fillStyle = '#7a1f2b';
-      c.fillRect(1, my - 6, 8, 13);
+      c.fillStyle = '#4a1119';
+      c.fillRect(1, y - 5, 6.5, 16);
     }
     if (braces) {
-      line([-w, my + 1, w, my + 1], '#8fa0b3', 2);
-      c.fillStyle = '#b9c6d3';
-      for (let x = -w + 5; x < w - 2; x += 7.5) c.fillRect(x, my - 1, 3.6, 4);
+      const wire = y + rise * 0.35 + th * 0.35;
+      curve([-w, wire - rise, -w * 0.4, wire + 1.5, w * 0.4, wire + 1.5, w, wire - rise], '#8fa0b3', 1.2);
+      c.fillStyle = '#aab8c6';
+      for (let i = -3; i <= 3; i++) {
+        const x = i * w * 0.24;
+        c.fillRect(x - 1.4, wire - 1.6 - rise * (x / w) ** 2, 2.8, 3);
+      }
     }
     c.restore();
-    c.strokeStyle = INK;
-    c.lineWidth = 3;
+    c.strokeStyle = dark;
+    c.lineWidth = 1.3;
     c.stroke();
-  } else if (m === 'smirk') line([-13, my + 3, 6, my + 11, 18, my - 4], INK, 4.4);
-  else if (m === 'small') line([-9, my + 2, 0, my + 8, 9, my + 2], INK, 4.4);
-  else if (m === 'flat') line([-12, my + 4, 12, my + 3], INK, 4.4);
-  else if (m === 'frown') line([-13, my + 10, 0, my - 3, 13, my + 10], INK, 4.4);
-  else if (m === 'half') line([-12, my + 1, 4, my + 11, 14, my], INK, 4.4);
-  else line([-18, my - 1, 0, my + 15, 18, my - 1], INK, 4.6);
+    curve([-w * 0.6, y + d + 2.2, -w * 0.3, y + d + 4.4, w * 0.3, y + d + 4.4, w * 0.6, y + d + 2.2], lip, 3);
+    for (const sd of [-1, 1]) glow(sd * (w + 1), y - rise, 5, 5, dark, 0.7);
+  } else {
+    // a closed mouth: a line that swells in the middle, two soft lips and tucked-in corners
+    const [w, left, right] = MOUTHS[m].map((v) => v * 100);
+    const at = (t) => -(t < 0 ? left : right) * t * t;
+    const lipShape = (up, low, color, alpha, reach) => {
+      c.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const t = (i / 12 - 1) * reach;
+        c.lineTo(t * w, at(t) + up(t / reach));
+      }
+      for (let i = 24; i >= 0; i--) {
+        const t = (i / 12 - 1) * reach;
+        c.lineTo(t * w, at(t) + low(t / reach));
+      }
+      c.closePath();
+      c.globalAlpha = alpha;
+      c.fillStyle = color;
+      c.fill();
+      c.globalAlpha = 1;
+    };
+    const arch = (t) => Math.sqrt(Math.max(0, 1 - t * t));
+    c.save();
+    c.filter = 'blur(2px)';
+    // upper lip with a small dip in the middle, then the lower lip
+    lipShape(
+      (t) => -2.8 * arch(t) + 0.8 * Math.exp(-t * t * 90),
+      () => 0,
+      lip,
+      0.75,
+      0.94,
+    );
+    lipShape(
+      () => 0,
+      (t) => 5 * arch(t),
+      lip,
+      0.7,
+      0.7,
+    );
+    c.filter = 'none';
+    c.restore();
+    glow(0, 4.2, w * 0.36, 2.2, '#ffffff', 0.26); // light on the lower lip
+    glow(0, 13, w * 0.6, 4.5, sp.skin[1], 0.7);
+    lipShape(
+      (t) => -0.9 * arch(t) ** 0.7,
+      (t) => 1.1 * arch(t) ** 0.7,
+      dark,
+      0.95,
+      1,
+    );
+    for (const [sd, l] of [
+      [-1, left],
+      [1, right],
+    ]) {
+      glow(sd * (w + 1), -l - 0.5, 4, 4, dark, 0.6);
+      glow(sd * (w + 6), -l - 3, 5, 9, sp.skin[1], 0.4);
+    }
+  }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -209,20 +309,19 @@ function paint(sp, variant) {
 }
 
 const cache = new Map();
-const keyOf = (sp) =>
-  [sp.band, sp.skin[0], sp.eyes, sp.hair[0], sp.brow, sp.mouth, sp.eyeMod, sp.acc.join(',')].join('|');
+const keyOf = (sp) => [sp.skin[0], sp.mouth, sp.acc.join(',')].join('|');
 
-/** The face pictures of a spec: { open, blink, talk } (talk is painted when it's first needed). */
+/** The face pictures of a spec: { open, talk } (talk is painted when it's first needed). */
 export function faceFor(sp) {
   const key = keyOf(sp);
   let f = cache.get(key);
   if (!f) {
-    f = { sp, open: paint(sp, 'open'), blink: paint(sp, 'blink'), talk: null, refs: 0 };
+    f = { sp, open: paint(sp, 'open'), talk: null, refs: 0 };
     cache.set(key, f);
     if (cache.size > 160)
       for (const [k, v] of cache)
         if (v.refs <= 0 && k !== key) {
-          for (const t of [v.open, v.blink, v.talk]) if (t) t.dispose();
+          for (const t of [v.open, v.talk]) if (t) t.dispose();
           cache.delete(k);
           break;
         }
@@ -233,32 +332,3 @@ export function talkFace(f) {
   if (!f.talk) f.talk = paint(f.sp, 'talk');
   return f.talk;
 }
-
-/** Shapes a point of the unit head: a round skull, full cheeks and a soft chin. */
-export function headShape(v) {
-  const e = v.y;
-  if (e < 0) {
-    v.x *= 1 + 0.12 * Math.sin(Math.min(1, -e * 1.35) * Math.PI) * 0.6;
-    v.z *= 1 + 0.03 * Math.sin(Math.min(1, -e) * Math.PI);
-    v.y *= 0.93;
-  }
-  v.y *= 0.97;
-  v.z *= 0.96;
-  return v;
-}
-
-function shaped(g) {
-  const p = g.attributes.position;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    headShape(v.fromBufferAttribute(p, i));
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-export const HEAD = shaped(new THREE.SphereGeometry(1, 30, 22));
-export const FACE = shaped(
-  new THREE.SphereGeometry(1.012, 24, 20, Math.PI / 2 - ARC.phi / 2, ARC.phi, ARC.top, ARC.len),
-);
-FACE.userData.shared = true;

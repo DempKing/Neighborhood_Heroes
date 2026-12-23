@@ -471,6 +471,11 @@ def main():
         for kid in kids[-family_size:]:
             kid["siblings"] = [k for k in family_ids if k != kid["id"]]
 
+    # Hand-picked: Zion's eyes match the character style picture.
+    for kid in kids:
+        if (kid["first_name"], kid["last_name"]) == ("Zion", "Quackenbush"):
+            kid["looks"]["eye_color"] = "teal"
+
     names = {(k["first_name"], k["last_name"]) for k in kids}
     assert len(names) == KID_COUNT, "full names must be unique"
 

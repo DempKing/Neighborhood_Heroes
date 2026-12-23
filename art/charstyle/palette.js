@@ -38,7 +38,7 @@ export const DYE = { green: ['#57CC99', '#36A275'], blue: ['#3A86FF', '#2563C9']
 
 export const EYES = {
   'dark brown': '#2E1F18', brown: '#5A3A22', hazel: '#8A6A30', green: '#4E8A4A',
-  blue: '#3F7FC0', gray: '#7B8A96', amber: '#B07A2A', // amber: addition
+  blue: '#3F7FC0', gray: '#7B8A96', amber: '#B07A2A', teal: '#5E9FA3', // amber, teal: additions
 };
 
 // Clothing: [base, shade]

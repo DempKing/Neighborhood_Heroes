@@ -1410,7 +1410,7 @@ Character: Javi Rhodes, a 10-year-old kid in grade 5. Proportions: 5 heads tall,
 Reference: `kids/KID-200.png`
 
 ```
-Character: Zion Quackenbush, a 7-year-old kid in grade 2. Proportions: 4.5 heads tall (big head, short limbs), average build. Deep brown skin, platinum blonde hair (braids), hazel eyes. Wearing a purple sweater vest with teal argyle diamonds over a white long-sleeve collared shirt, khaki shorts with white crew socks, and blue low sneakers with white soles. Accessories: sport goggles, knee pads. Expression: one eyebrow raised and a small closed smile.
+Character: Zion Quackenbush, a 7-year-old kid in grade 2. Proportions: 4.5 heads tall (big head, short limbs), average build. Deep brown skin, platinum blonde hair (braids), teal eyes. Wearing a purple sweater vest with teal argyle diamonds over a white long-sleeve collared shirt, khaki shorts with white crew socks, and blue low sneakers with white soles. Accessories: sport goggles, knee pads. Expression: one eyebrow raised and a small closed smile.
 ```
 
 ### KID-201 · Harper Rivera

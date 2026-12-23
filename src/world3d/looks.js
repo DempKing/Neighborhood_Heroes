@@ -157,7 +157,7 @@ export function adultLook(name, opts = {}) {
         'locs',
       ]),
     hairColor: opts.gray ? 'platinum blonde' : pick(['black', 'dark brown', 'brown', 'blonde', 'auburn']),
-    eyeColor: pick(Object.keys(BIBLE_EYES)),
+    eyeColor: pick(Object.keys(BIBLE_EYES).filter((c) => c !== 'teal')), // teal is Zion's own
     build: pick(['average', 'sturdy', 'round', 'lanky']),
     heightIn: 64 + r() * 10,
     accessories: opts.accessories || (r() < 0.4 ? ['glasses'] : []),
