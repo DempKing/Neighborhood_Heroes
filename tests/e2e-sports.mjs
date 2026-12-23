@@ -24,6 +24,8 @@ const check = (ok, what) => {
 async function open(options, init) {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
+  // Software rendering is slow, so test on the lightest graphics setting.
+  await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   if (init) await page.addInitScript(init);
   await page.goto(url);
