@@ -25,7 +25,10 @@ export function eyesOf(sp) {
   return { r, x, y, z: z - r * 0.36, turn: 0.24, flat: 0.74 };
 }
 
-export function sculptHead(clay, sp, R, at, has) {
+/**
+ * hair: { cap, all } from hair.js, how far the hair stands out in a direction.
+ */
+export function sculptHead(clay, sp, R, at, has, hair) {
   const skin = sp.skin[0];
   const blush = sp.skin[2];
   const pt = (p) => [at[0] + p[0] * R, at[1] + p[1] * R, at[2] + p[2] * R];
@@ -71,10 +74,18 @@ export function sculptHead(clay, sp, R, at, has) {
     [0.97, 0.07],
     [0.82, 0.1],
     [0.68, 0.03],
-    [0.42, -0.05],
-    [0.001, -0.06],
+    [0.42, 0.0],
+    [0.001, 0.005],
   ];
-  for (const sd of [-1, 1]) {
+  // ears under a curtain of hair would only poke through it
+  const hidden = (sd) => {
+    let n = 0;
+    for (const a of [1.4, 1.5, 1.6, 1.7])
+      for (const e of [-0.3, -0.2, -0.1]) if (hair.capAt(sd * a, e) > 1.03) n++;
+    return n > 7;
+  };
+  const covered = hidden(1);
+  for (const sd of covered ? [] : [-1, 1]) {
     const t = 0.92;
     clay.grid(
       16,
@@ -85,7 +96,7 @@ export function sculptHead(clay, sp, R, at, has) {
         const h = Math.cos(q) * k * 0.225;
         const w = Math.sin(q) * k * 0.165 * (1 + 0.22 * Math.cos(q));
         // the ear's face looks outward and forward; its front edge joins the head
-        const x = 1.075 + d * Math.sin(t) + w * Math.cos(t);
+        const x = 1.085 + d * Math.sin(t) + w * Math.cos(t);
         const z = -0.03 + d * Math.cos(t) - w * Math.sin(t);
         return pt([sd * x, -0.14 + h, z]);
       },
@@ -164,7 +175,7 @@ export function sculptHead(clay, sp, R, at, has) {
     );
     // the lower lid: a soft skin edge that the eyeball rests on
     const low = lidded ? -0.6 : -0.78;
-    clay.grid(14, 3, (u, v) => put(...cap(u, lerp(-1.9, low, v), lerp(1.045, 1.02, v))), {
+    clay.grid(14, 3, (u, v) => put(...cap(u, lerp(-1.9, low, v), lerp(1.045, lidded ? 1.045 : 1.02, v))), {
       bone: `eye${s}`,
       group: 'eye',
       stuff: STUFF.skin,
@@ -194,7 +205,9 @@ export function sculptHead(clay, sp, R, at, has) {
     const strap = [];
     for (let i = 0; i <= 28; i++) {
       const a = -Math.PI + (i / 28) * Math.PI * 2;
-      strap.push(pt(headAt(a, 0.06 + 0.3 * Math.sin(a + 0.35), 1.02)));
+      // it meets the top of the patch and passes above both ears
+      const e = 0.23 + 0.1 * Math.sin(a + 0.35) - 0.13 * Math.exp(-(((a + SPOT.eyeA) / 0.35) ** 2));
+      strap.push(pt(headAt(a, e, Math.max(1.02, hair.cap(a, e) + 0.012))));
     }
     clay.sweep(strap, 5, () => [R * 0.03, R * 0.012], {
       loop: true,
@@ -220,10 +233,13 @@ export function sculptHead(clay, sp, R, at, has) {
   for (const sd of [-1, 1]) {
     const y0 = SPOT.eyeE + E.r * 1.05 + 0.13 + (sd > 0 ? right : 0);
     const path = [];
-    for (let i = 0; i <= 9; i++) {
-      const t = i / 9;
+    let under = false; // from where a fringe hides the end of the brow, it stays below the skin
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
       const lift = (1 - t) ** 2 * inn + 2 * t * (1 - t) * mid * 2 + t * t * out;
-      path.push(pt(headAt(sd * lerp(0.17, 0.72, t), y0 + lift + 0.05 * Math.sin(t * Math.PI), 1.012)));
+      const [a, e] = [sd * lerp(0.17, 0.72, t), y0 + lift + 0.05 * Math.sin(t * Math.PI)];
+      if (t > 0.5 && hair.at(a, e) > 1.03) under = true;
+      path.push(pt(headAt(a, e, under ? 0.95 : 1.012)));
     }
     clay.sweep(
       path,
@@ -308,19 +324,45 @@ export function sculptHead(clay, sp, R, at, has) {
         stuff: STUFF.plastic,
         color: c,
       });
+      // the arms lie on the hair at the temples, go over the ears and hook behind them
       const hx = E.x * 1.04 + w;
+      const hy = y + h * 0.62;
       const hz = out - 0.2 * (hx - 0.2) ** 2 - 0.06 * (hx - 0.4);
-      clay.sweep(
-        [
-          pt([sd * (hx - 0.01), y + h * 0.62, hz]),
-          pt([sd * (hx + 0.045), y + h * 0.62, hz - 0.07]),
-          pt([sd * 1.045, y + h * 0.5, 0.36]),
-          pt([sd * 1.05, y + h * 0.42, 0.02]),
-        ],
-        6,
-        () => [R * 0.022, R * 0.036],
-        { bone: 'head', group: 'specs', stuff: STUFF.plastic, color: armC, up: [0, 1, 0] },
-      );
+      const k0 = Math.hypot(hx, hy / 0.97, hz / 0.96);
+      const a0 = Math.atan2(hx, hz / 0.96);
+      const e0 = Math.asin(hy / 0.97 / k0);
+      const N = 18;
+      const K = [];
+      const dir = (i) => {
+        const t = i / N;
+        return [
+          lerp(a0, covered ? 1.4 : 1.8, t),
+          lerp(e0, 0.13, smooth(0, 0.6, t)) - 0.1 * smooth(0.88, 1, t),
+        ];
+      };
+      for (let i = 0; i <= N; i++) {
+        const [a, e] = dir(i);
+        // long hair falls over the arms, short hair lies under them
+        const lie = covered ? 1.02 : Math.min(1.36, hair.all(sd * a, e)) + 0.032;
+        K.push(i === 0 ? k0 : Math.max(lerp(k0, 1.06, smooth(0, 0.45, i / N)), lie));
+      }
+      for (let pass = 0; pass < 6; pass++)
+        for (let i = 1; i < N; i++) K[i] = Math.max(K[i], (K[i - 1] + K[i + 1]) / 2);
+      const arm = K.map((k, i) => {
+        const [a, e] = dir(i);
+        return pt([
+          sd * Math.sin(a) * Math.cos(e) * k,
+          Math.sin(e) * 0.97 * k,
+          Math.cos(a) * Math.cos(e) * 0.96 * k,
+        ]);
+      });
+      clay.sweep(arm, 6, () => [R * 0.02, R * 0.036], {
+        bone: 'head',
+        group: 'specs',
+        stuff: STUFF.plastic,
+        color: armC,
+        up: [0, 1, 0],
+      });
     }
     const bx = E.x * 1.04 - w;
     clay.sweep(

@@ -130,6 +130,7 @@ function shell(ctx, o) {
         : o.line
           ? Math.min(o.line(Math.abs(a)), 1.4)
           : baseHairline(a, front);
+    const low = eb;
     if (o.lowSides) eb -= o.lowSides * smooth(0.8, 1.6, Math.abs(a));
     // Pointed tufts along the hairline (sculpted cartoon locks), aligned with the ridges.
     if (o.tufts)
@@ -137,6 +138,9 @@ function shell(ctx, o) {
         (o.tuftDepth ?? 0.14) *
         Math.pow(1 - Math.abs(Math.sin(((a - (o.tuftShift || 0)) * o.tufts) / 2)), 1.6) *
         (o.tuftBack ? 1 : 1 - 0.6 * smooth(1.6, 2.6, Math.abs(a)));
+    // hair goes around the ears, not through them
+    const m = Math.abs(a);
+    if (!o.drape) eb = lerp(eb, Math.max(eb, low, 0.09), smooth(1.24, 1.36, m) * (1 - smooth(1.82, 1.95, m)));
     const L = o.drape ? Math.max(0, o.drape(a)) : 0;
     const dr = smooth(0, 0.35, L);
     const eStart = lerp(eb, EDR, dr);
@@ -314,6 +318,7 @@ function lock(ctx, pts, w0, w1, t0, t1, o = {}) {
     let taper = o.roundTip ? Math.sqrt(Math.max(0, 1 - Math.pow(t, o.blunt || 6))) : 1;
     if (o.pointy) taper = Math.pow(1 - t, 0.8);
     if (o.pointy2) taper = Math.sqrt(Math.max(0, 1 - t ** 2.4)); // a brush tip
+    if (o.pinch) taper *= lerp(o.pinch, 1, smooth(0.02, 0.3, t)) * Math.sqrt(Math.min(1, t * 40 + 0.01));
     let w = lerp(w0, w1, t) * taper;
     let th = lerp(t0, t1, t) * taper;
     if (o.braid) {
@@ -351,6 +356,39 @@ function lock(ctx, pts, w0, w1, t0, t1, o = {}) {
       idx.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1);
     }
   return made(geomFrom(pos, uv, col, idx), o.stuff ?? STUFF.hair, o.clumps ?? 3);
+}
+
+/** A flat band along a path, lying on the head. */
+function ribbon(path, center, w, h, color) {
+  const pos = [];
+  const uv = [];
+  const col = [];
+  const idx = [];
+  const sides = 8;
+  path.forEach((p, s) => {
+    const tn = path[Math.min(path.length - 1, s + 1)]
+      .clone()
+      .sub(path[Math.max(0, s - 1)])
+      .normalize();
+    const out = p.clone().sub(center);
+    out.addScaledVector(tn, -out.dot(tn)).normalize();
+    const b = new THREE.Vector3().crossVectors(tn, out);
+    for (let j = 0; j <= sides; j++) {
+      const q = (j / sides) * TAU;
+      const v = p
+        .clone()
+        .addScaledVector(b, Math.cos(q) * w)
+        .addScaledVector(out, Math.sin(q) * h);
+      pos.push(v.x, v.y, v.z);
+      uv.push(j / sides, s / path.length);
+      pushColor(col, color);
+      if (j < sides && s < path.length - 1) {
+        const a = s * (sides + 1) + j;
+        idx.push(a, a + sides + 1, a + 1, a + sides + 1, a + sides + 2, a + 1);
+      }
+    }
+  });
+  return made(geomFrom(pos, uv, col, idx), STUFF.jersey, 0);
 }
 
 /** A bumpy ball of hair (puffs, buns, afro clusters, pompoms). */
@@ -495,12 +533,62 @@ function plait(ctx, path, r, n, o = {}) {
   return mergeGeometries(out, false);
 }
 
+/**
+ * How far hair stands out from the head, measured from its points: returns
+ * { near, exact }, each fn(azimuth, elevation) -> k (1 = the scalp); near looks around a little. What lies on the hair (glasses,
+ * headbands, straps) uses it to stay outside.
+ */
+function outline(geoms, R, hc) {
+  const NA = 72;
+  const NE = 36;
+  const map = new Float32Array(NA * NE).fill(1);
+  const mark = (x, y, z) => {
+    const k = Math.hypot(x, y, z);
+    if (!k) return;
+    const i = Math.floor(((Math.atan2(x, z) + Math.PI) / TAU) * NA) % NA;
+    const j = Math.min(
+      NE - 1,
+      Math.floor((Math.asin(Math.max(-1, Math.min(1, y / k))) / Math.PI + 0.5) * NE),
+    );
+    map[j * NA + i] = Math.max(map[j * NA + i], k);
+  };
+  for (const g of geoms) {
+    const q = g.attributes.position;
+    const at = (i) => [q.getX(i) / R, (q.getY(i) - hc) / (R * SY), q.getZ(i) / (R * SZ)];
+    const I = g.index.array;
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, c] = [at(I[t]), at(I[t + 1]), at(I[t + 2])];
+      mark(...a);
+      mark((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      mark((c[0] + b[0]) / 2, (c[1] + b[1]) / 2, (c[2] + b[2]) / 2);
+      mark((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3);
+    }
+  }
+  const cell = (a, e) => [
+    Math.floor(((wrapA(a) + Math.PI) / TAU) * NA),
+    Math.min(NE - 1, Math.floor((e / Math.PI + 0.5) * NE)),
+  ];
+  const near = (a, e) => {
+    const [i, j] = cell(a, e);
+    let k = 1;
+    for (let y = Math.max(0, j - 1); y <= Math.min(NE - 1, j + 1); y++)
+      for (let x = i - 1; x <= i + 1; x++) k = Math.max(k, map[y * NA + ((x + NA) % NA)]);
+    return k;
+  };
+  const exact = (a, e) => {
+    const [i, j] = cell(a, e);
+    return map[j * NA + (i % NA)];
+  };
+  return { near, exact };
+}
+
 // --------------------------------------------------------------- styles --
 /** Old roster styles that are no longer drawn map to these. */
 export const STYLE_ALIASES = { hijab: 'long wavy', patka: 'crew cut', bun: 'top bun' };
 
 /**
- * Build the hair of a style. ctx: { R, hc, color, dark, light, accent, skin, fav, hat, seed }.
+ * Build the hair of a style. ctx: { R, hc, color, dark, light, accent, skin, fav, hat, seed, short }
+ * (short: long hair ends above a backpack).
  * Returns a geometry (or null for bald).
  */
 export function buildHair(styleIn, ctx) {
@@ -531,16 +619,19 @@ export function buildHair(styleIn, ctx) {
     );
   };
   // Long hanging strand (locs, braids) from the scalp down the back/sides.
-  const hang = (a, e, len, w, o = {}) => {
-    const top = H(a, e, 1.08);
+  const hang = (a0, e, len, w, o = {}) => {
+    // strands part around the ears
+    const m = Math.abs(a0);
+    const a = m > 1.2 && m < 1.95 ? Math.sign(a0) * (m < 1.5 ? 1.14 : 2.0) : a0;
+    const top = H(a, e * 0.72, 0.99);
     const below = H(a, -0.1, 1.12 + (o.away || 0));
     const end = below.clone();
-    end.y -= len * R;
+    end.y -= len * R * (ctx.short ? 0.62 : 1);
     end.x *= 1.06;
     end.z *= 1.06;
     if (covered(a, e) && !o.keep) return;
     add(
-      lock(ctx, [top, H(a, (e - 0.1) / 2, 1.14), below, end], w * R, w * R * 0.85, w * R, w * R * 0.8, {
+      lock(ctx, [top, H(a, e * 0.45, 1.2), below, end], w * R, w * R * 0.85, w * R, w * R * 0.8, {
         segs: 14,
         sides: 7,
         roundTip: true,
@@ -550,9 +641,12 @@ export function buildHair(styleIn, ctx) {
     );
   };
   let shellK = 0;
+  const shells = [];
   const S = (o) => {
     shellK = (o.T ?? 0.08) - 0.04;
-    add(shell(ctx, o));
+    const g = shell(ctx, o);
+    shells.push(g);
+    add(g);
   };
 
   switch (style) {
@@ -616,7 +710,7 @@ export function buildHair(styleIn, ctx) {
         L(
           a,
           e,
-          1.03 + shellK,
+          0.95,
           a,
           e + 0.12,
           1.22 + shellK,
@@ -628,7 +722,7 @@ export function buildHair(styleIn, ctx) {
           { pointy: true, segs: 10, sides: 12, tipMix: 0.6 },
         );
       }
-      L(0, 1.3, 1.04 + shellK, 0.15, 1.42, 1.26 + shellK, 0.1, 1.5, 1.44 + shellK, 0.42, 0.2, {
+      L(0, 1.3, 0.95, 0.15, 1.42, 1.26 + shellK, 0.1, 1.5, 1.44 + shellK, 0.42, 0.2, {
         pointy: true,
         segs: 10,
         sides: 12,
@@ -679,7 +773,7 @@ export function buildHair(styleIn, ctx) {
       L(
         Math.PI - 0.2,
         1.3,
-        1.08 + shellK,
+        0.95,
         Math.PI - 0.1,
         1.45,
         1.2 + shellK,
@@ -850,7 +944,7 @@ export function buildHair(styleIn, ctx) {
         [0.15, 0.95],
         [0.4, 1.2],
       ])
-        L(a, 1.05, 1.08, b * 0.8, 0.75, 1.17, b, 0.12, 1.12, 0.115, 0.115, {
+        L(a, 1.05, 0.98, b * 0.8, 0.75, 1.17, b, 0.12, 1.12, 0.115, 0.115, {
           roundTip: true,
           blunt: 12,
           twist: 1.6,
@@ -927,14 +1021,16 @@ export function buildHair(styleIn, ctx) {
             R * 0.3,
             R * 0.26,
             R * 0.2,
-            { segs: 12, roundTip: true, sides: 10 },
+            { segs: 14, roundTip: true, sides: 10, pinch: 0.42 },
           ),
         );
         add(
-          puff(ctx, root.clone().add(new THREE.Vector3(sd * R * 0.04, 0, 0)), R * 0.1, {
+          puff(ctx, root.clone().add(new THREE.Vector3(sd * R * 0.06, 0, 0)), R * 0.17, {
             colorFixed: ctx.fav,
             bump: 0.02,
             detail: 2,
+            sx: 0.62,
+            stuff: STUFF.jersey,
           }),
         );
       }
@@ -979,22 +1075,30 @@ export function buildHair(styleIn, ctx) {
           R * 0.2,
           R * 0.26,
           R * 0.14,
-          { segs: 14, sides: 10, roundTip: true, keep: true },
+          { segs: 16, sides: 10, roundTip: true, keep: true, pinch: 0.42 },
         ),
       );
-      add(puff(ctx, root, R * 0.13, { colorFixed: ctx.fav, bump: 0.02, detail: 2, sz: 0.7 }));
-      if (style === 'headband + ponytail' && !hat)
-        add(
-          lock(
-            ctx,
-            [H(-1.6, 0.25, 1.11), H(-0.9, 0.95, 1.12), H(0.9, 0.95, 1.12), H(1.6, 0.25, 1.11)],
-            R * 0.1,
-            R * 0.1,
-            R * 0.04,
-            R * 0.04,
-            { segs: 16, sides: 6, color: ctx.fav, rootColor: ctx.fav, tipColor: ctx.fav, out: [0, 1, 0.3] },
-          ),
-        );
+      add(
+        puff(ctx, root.clone().addScaledVector(out, R * 0.03), R * 0.19, {
+          colorFixed: ctx.fav,
+          bump: 0.02,
+          detail: 2,
+          stuff: STUFF.jersey,
+        }),
+      );
+      if (style === 'headband + ponytail' && !hat) {
+        // over the top of the head from ear to ear, lying on the hair
+        const on = outline(shells, R, hc).near;
+        const path = [];
+        for (let i = 0; i <= 24; i++) {
+          const t = (i / 24 - 0.5) * 2 * 1.5;
+          const v = new THREE.Vector3(Math.sin(t), Math.cos(t) * 0.93, Math.cos(t) * 0.37);
+          const a = Math.atan2(v.x, v.z);
+          const e = Math.asin(v.y);
+          path.push(H(a, e, on(a, e) + 0.012));
+        }
+        add(ribbon(path, new THREE.Vector3(0, hc, 0), R * 0.1, R * 0.03, ctx.fav));
+      }
       break;
     }
     case 'space buns':
@@ -1031,7 +1135,7 @@ export function buildHair(styleIn, ctx) {
         clumps: wavy ? 2.2 : 2.6,
         A: 60,
         drape: (a) =>
-          smooth(1.15, 1.4, Math.abs(a)) * (wavy ? 1.35 : 1.5) +
+          smooth(1.15, 1.4, Math.abs(a)) * (wavy ? 1.35 : 1.5) * (ctx.short ? 0.62 : 1) +
           0.22 * smooth(1.6, 3, Math.abs(a)) +
           0.05 * Math.sin(a * 11),
         flare: wavy ? 0.06 : -0.06,
@@ -1041,7 +1145,7 @@ export function buildHair(styleIn, ctx) {
       for (const sd of [-1, 1]) {
         const at = (a, d, k) => {
           const p = H(sd * a, -0.05, k);
-          p.y -= d * R;
+          p.y -= d * R * (ctx.short ? 0.7 : 1);
           return p;
         };
         const w = wavy ? 0.05 : 0;
@@ -1049,7 +1153,7 @@ export function buildHair(styleIn, ctx) {
           lock(
             ctx,
             [
-              H(sd * 1.22, 0.42, 1.06),
+              H(sd * 1.22, 0.42, 0.96),
               at(1.3, 0.15, 1.12 + w),
               at(1.24, 0.8, 1.12 - w),
               at(1.12, 1.5, 0.98 + w),
@@ -1075,6 +1179,12 @@ export function buildHair(styleIn, ctx) {
   }
   if (!parts.length) return null;
   const merged = mergeGeometries(parts, false);
+  const cap = outline(shells, R, hc);
+  merged.userData.cap = cap.near; // the hair on the head
+  merged.userData.capAt = cap.exact;
+  const whole = outline([merged], R, hc);
+  merged.userData.all = whole.near; // and what hangs from it
+  merged.userData.at = whole.exact; // in one spot, without its surroundings
   for (const p of parts) p.dispose();
   merged.computeBoundingSphere();
   const m = merged.attributes.made;

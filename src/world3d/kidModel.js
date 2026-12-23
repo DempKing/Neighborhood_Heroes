@@ -10,8 +10,8 @@ import { kidSpec, lookSpec } from '../../art/charstyle/figure.js';
 import { CLOTH } from '../../art/charstyle/palette.js';
 import { KID_BY_ID } from '../data/kids.js';
 import { hashString } from '../game/rng.js';
-import { Builder, CYL, HALF_TORUS, mix, shade, TORUS } from './build.js';
-import { Clay, smooth, STUFF } from './clay.js';
+import { Builder, CYL, mix, shade, TORUS } from './build.js';
+import { Clay, lerp, smooth, STUFF } from './clay.js';
 import { faceFor, facePatch, mouthOf, talkFace } from './faces.js';
 import { LONG, sculptArms, sculptBody, sculptLegs, torsoOf } from './figureBody.js';
 import { eyesOf, sculptHead } from './figureHead.js';
@@ -203,10 +203,12 @@ function printTexture(kind, color, edge) {
   return m;
 }
 const hairCache = new Map();
-function hairFor(sp, R, hc, hat, fav) {
+function hairFor(sp, R, hc, hat, fav, short) {
   const style = STYLE_ALIASES[sp.hairStyle] || sp.hairStyle || 'side part';
   const variant = sp.seed % 3;
-  const key = [style, sp.hair[0], sp.dye && sp.dye.color[0], R.toFixed(3), hat, variant, fav].join('|');
+  const key = [style, sp.hair[0], sp.dye && sp.dye.color[0], R.toFixed(3), hat, variant, fav, short].join(
+    '|',
+  );
   if (!hairCache.has(key)) {
     const [base, dark, light] = sp.hair;
     hairCache.set(
@@ -221,6 +223,7 @@ function hairFor(sp, R, hc, hat, fav) {
         skin: sp.skin[0],
         fav,
         hat,
+        short,
         seed: variant * 97 + 13,
       }),
     );
@@ -337,15 +340,6 @@ function assemble(sheet) {
   sculptBody(clay, sp, m, has);
   sculptArms(clay, sp, m, has);
   sculptLegs(clay, sp, m, has);
-  const neckUp = clay.count;
-  sculptHead(clay, sp, R, [0, headY + hc, 0], has);
-
-  // head: hats, hair and what goes over them (built around the head joint)
-  const onHead = (stuff, make) => {
-    const b = new Builder('char');
-    make(b);
-    if (!b.empty) clay.absorb(b.geometry(), 'head', [0, headY, 0], { stuff, group: 'hat' });
-  };
   const hat =
     has('baseball cap') || has('ball cap')
       ? 'cap'
@@ -356,14 +350,25 @@ function assemble(sheet) {
           : has('bucket hat')
             ? 'bucket hat'
             : null;
+  const topper = has('viking helmet') || has('top hat');
+  const hg = hairFor(sp, R, hc, hat || (topper ? 'beanie' : null), accent, has('giant backpack'));
+  const bare = () => 1;
+  const hair = hg ? hg.userData : { cap: bare, all: bare, at: bare, capAt: bare };
+
+  const neckUp = clay.count;
+  sculptHead(clay, sp, R, [0, headY + hc, 0], has, hair);
+
+  // head: hats, hair and what goes over them (built around the head joint)
+  const onHead = (stuff, make) => {
+    const b = new Builder('char');
+    make(b);
+    if (!b.empty) clay.absorb(b.geometry(), 'head', [0, headY, 0], { stuff, group: 'hat' });
+  };
   const hatC = hat === 'bucket hat' && sp.id !== 'PLAYER' ? '#d9bf86' : accent;
   const hatC2 = hat === 'beanie' ? white : hatC === CLOTH.white[0] ? CLOTH.red[0] : CLOTH.white[0];
   if (hat)
     sculptHat(clay, hat, R, [0, headY + hc, 0], hatC, hatC2, sp.hairStyle === 'bald' ? null : sp.hair[0]);
-  const topper = has('viking helmet') || has('top hat');
-  const hg = hairFor(sp, R, hc, hat || (topper ? 'beanie' : null), accent);
-  if (hg) clay.absorbHair(hg, [0, headY, 0], headY + R * 0.1, R * 1.3);
-  const bulk = hairBulk(sp.hairStyle);
+  if (hg) clay.absorbHair(hg, [0, headY, 0], headY + R * 0.1, R * 1.3, restOn(sp, m, has));
   if (has('viking helmet')) {
     onHead(STUFF.metal, (h) => {
       h.add(ORB, '#c4ced8', [0, hc + R * 0.36, 0], Z3, [R * 1.16, R * 0.86, R * 1.14]);
@@ -380,16 +385,28 @@ function assemble(sheet) {
       h.cyl(R * 0.98, R * 0.92, R * 1.05, '#34303f', 0, hc + R * 0.6, 0);
       h.cyl(R * 0.95, R * 0.95, R * 0.2, '#e63946', 0, hc + R * 0.63, 0);
     });
-  /** A band around the hair, tilted so that it sits high on the forehead. */
-  const band = (c, r, y, w, out, stuff) => {
+  /** A band around the hair at elevation y, tilted so that it sits high on the forehead. */
+  const band = (c, y, w, out, stuff) => {
+    const n = 36;
+    const tilt = (a) => y + 0.1 * Math.cos(a);
+    const over = sp.hairStyle.startsWith('curly') ? hair.all : hair.cap; // around the curls, too
+    const K = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const e = tilt(a);
+      K.push(Math.max(1.03, over(a, e - w * 0.6), over(a, e + w * 0.6)));
+    }
+    for (let pass = 0; pass < 8; pass++)
+      for (let i = 0; i < n; i++) K[i] = Math.max(K[i], (K[(i + n - 1) % n] + K[(i + 1) % n]) / 2);
     const path = [];
-    for (let i = 0; i <= 30; i++) {
-      const a = (i / 30) * Math.PI * 2;
-      const q = Math.sqrt(Math.max(0, 1 - y * y));
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const e = tilt(a);
+      const k = K[i % n] + 0.005;
       path.push([
-        Math.sin(a) * R * r * q,
-        headY + hc + R * (y + 0.1 * Math.cos(a)),
-        Math.cos(a) * R * r * 0.97 * q,
+        Math.sin(a) * Math.cos(e) * R * k,
+        headY + hc + Math.sin(e) * R * 0.97 * k,
+        Math.cos(a) * Math.cos(e) * R * 0.96 * k,
       ]);
     }
     clay.sweep(path, 8, () => [R * w, R * out], {
@@ -398,32 +415,55 @@ function assemble(sheet) {
       group: 'hat',
       stuff,
       color: c,
-      up: (p) => [p[0], 0, p[2]],
+      up: (p) => [p[0], (p[1] - headY - hc) * 0.6, p[2]],
       uv: (u, v) => [v * R * 6, u],
     });
   };
   if (has('sweatband') && hat !== 'beanie' && hat !== 'bucket hat')
-    band(accent, bulk * 1.115, 0.42, 0.115, 0.05, STUFF.rib);
+    band(accent, 0.46, 0.105, 0.04, STUFF.rib);
   if (has('headphones')) {
-    const r = hat ? 1.16 : bulk + 0.05;
+    // the bow lies on the hair all the way over the head
+    const n = 24;
+    const K = [];
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n - 0.5) * Math.PI;
+      K.push(hat ? 1.15 : Math.max(1.1, hair.cap(t < 0 ? -1.571 : 1.571, Math.PI / 2 - Math.abs(t)) + 0.02));
+    }
+    for (let pass = 0; pass < 6; pass++)
+      for (let i = 1; i < n; i++) K[i] = Math.max(K[i], (K[i - 1] + K[i + 1]) / 2);
+    clay.sweep(
+      K.map((q, i) => {
+        const t = (i / n - 0.5) * Math.PI;
+        return [Math.sin(t) * R * q, headY + hc + Math.cos(t) * R * 0.97 * q, 0];
+      }),
+      8,
+      () => [R * 0.09, R * 0.035],
+      {
+        bone: 'head',
+        group: 'hat',
+        stuff: STUFF.plastic,
+        color: '#34303f',
+        up: (p) => [p[0], p[1] - headY - hc, 0],
+      },
+    );
+    const cup = Math.max(1.16, K[0] + 0.02);
     onHead(STUFF.plastic, (h) => {
-      h.add(HALF_TORUS, '#34303f', [0, hc, 0], Z3, [R * r, R * (r + 0.02), R * 0.5]);
       for (const sd of [-1, 1]) {
-        h.add(ORB, accent, [sd * R * 1.16, hc - R * 0.1, 0], Z3, [R * 0.15, R * 0.3, R * 0.3]);
-        h.add(ORB, '#34303f', [sd * R * 1.25, hc - R * 0.1, 0], Z3, [R * 0.11, R * 0.2, R * 0.2]);
+        h.add(ORB, accent, [sd * R * cup, hc - R * 0.1, 0], Z3, [R * 0.15, R * 0.3, R * 0.3]);
+        h.add(ORB, '#34303f', [sd * R * (cup + 0.09), hc - R * 0.1, 0], Z3, [R * 0.11, R * 0.2, R * 0.2]);
       }
     });
   }
   if (has('goggles up'))
     onHead(STUFF.plastic, (h) => {
-      const q = bulk * 1.02;
+      const q = hair.cap(0.35, 0.62) + 0.03;
       for (const sd of [-1, 1]) {
         const at = [sd * R * 0.31, hc + R * 0.6, R * 0.8 * q];
         h.add(TORUS, '#34303f', at, [-0.5, sd * 0.3, 0], [R * 0.21, R * 0.18, R * 0.3]);
         h.add(ORB, '#8fd3ff', at, [-0.5, sd * 0.3, 0], [R * 0.19, R * 0.16, R * 0.06]);
       }
     });
-  if (has('goggles up')) band('#34303f', bulk * 1.03, 0.5, 0.05, 0.03, STUFF.rubber);
+  if (has('goggles up')) band('#34303f', 0.56, 0.05, 0.02, STUFF.rubber);
   if (has('star earrings'))
     onHead(STUFF.metal, (h) => {
       for (const sd of [-1, 1]) {
@@ -578,6 +618,48 @@ function assemble(sheet) {
   };
 }
 
+/** The backpack: middle and half height, the side against the back, and how deep it is. */
+function packOf(sp, m, has) {
+  const under = has('superhero cape') ? 0.05 : ['hoodie', 'dino'].includes(sp.top) ? 0.022 : 0.004;
+  return {
+    y: m.hip + m.torso * 0.45,
+    h: m.torso * 0.5,
+    back: -m.rz * (m.belly ? 1.3 : 1) - under * m.k,
+    deep: 0.13 * m.k,
+  };
+}
+
+/** Where hanging hair comes to rest: moves a point of it out of the shoulders, the clothes and the backpack. */
+function restOn(sp, m, has) {
+  const at = torsoOf(m);
+  const pack = has('giant backpack') ? packOf(sp, m, has) : null;
+  const cape = has('superhero cape') ? 0.05 * m.k : 0;
+  const thick = (LONG.has(sp.top) ? 0.02 : 0.012) * m.k;
+  const sleeve = m.ar * (LONG.has(sp.top) ? 1.5 : 1.35);
+  return (p) => {
+    let [x, y, z] = p;
+    const v = (y - m.hip) / m.torso;
+    if (v > 1 || v < 0) return p;
+    // the body, and the shoulders on either side of it
+    const w = at(0.75, v, thick)[0];
+    const d = z > 0 ? at(0.5, v, thick)[2] : -at(0, v, thick)[2] + cape * smooth(0.98, 0.8, v);
+    const q = Math.hypot(x / w, z / d);
+    if (q < 1) {
+      const s = Math.sign(z) || 1;
+      z = s * d * (Math.sqrt(1 - Math.min(1, (x / w) ** 2)) + 0.12 * q);
+    }
+    const dx = Math.abs(x) - m.armX;
+    const up = Math.max(0, y - m.armY);
+    const arm = Math.sqrt(Math.max(0, sleeve * sleeve - up * up));
+    const near = Math.hypot(dx, z);
+    if (near < arm)
+      z = (z < 0 ? -1 : 1) * Math.sqrt(Math.max(0, arm * arm - dx * dx)) * (1 + (0.1 * near) / arm);
+    if (pack && z < 0 && Math.abs(x) < m.rx && y < pack.y + pack.h + 0.03 * m.k)
+      z = Math.min(z, pack.back - pack.deep - 0.02 * m.k + 0.2 * (z - pack.back));
+    return [x, y, z];
+  };
+}
+
 /** Things worn over the clothes: scarves, capes, backpacks, whistles... */
 function wear(clay, sp, m, has) {
   const at = torsoOf(m);
@@ -609,11 +691,14 @@ function wear(clay, sp, m, has) {
     const path = [];
     for (let i = 0; i <= 26; i++) {
       const a = (i / 26) * Math.PI * 2;
-      path.push([
+      const p = [
         Math.sin(a) * rx * r,
         hip + torso * y - Math.cos(a) * rx * tilt,
         Math.cos(a) * rz * r * 1.12 - rz * 0.06,
-      ]);
+      ];
+      // never inside the shirt
+      const q = at(0.5 + a / (Math.PI * 2), Math.min(1, (p[1] - hip) / torso), thick * 0.5 + fat * 0.55);
+      path.push(Math.hypot(q[0], q[2]) > Math.hypot(p[0], p[2]) ? [q[0], p[1], q[2]] : p);
     }
     clay.sweep(path, 9, (t) => fat * (1 + 0.1 * Math.sin(t * 31)), {
       ...worn,
@@ -642,83 +727,97 @@ function wear(clay, sp, m, has) {
         },
         { ...worn, closed: true, stuff: STUFF.twill, color, size: [0.8, 0.4] },
       );
-    const y = hip + torso * 0.52;
-    box(rx * 0.98, torso * 0.58, 0.072 * k, y, -rz - 0.075 * k, c);
-    box(rx * 0.74, torso * 0.24, 0.036 * k, y - torso * 0.2, -rz - 0.155 * k, shade(accent, 0.78));
+    const { y, h, back, deep } = packOf(sp, m, has);
+    box(rx * 0.98, h, deep / 2, y, back - deep / 2, c);
+    box(rx * 0.74, h * 0.42, 0.036 * k, y - h * 0.34, back - deep - 0.006 * k, shade(accent, 0.78));
     clay.sweep(
       [-1, -0.5, 0, 0.5, 1].map((t) => [
         t * 0.03 * k,
-        y + torso * 0.6 + (1 - t * t) * 0.022 * k,
-        -rz - 0.06 * k,
+        y + h + (1 - t * t) * 0.022 * k - 0.004 * k,
+        back - deep * 0.4,
       ]),
       6,
       () => 0.006 * k,
       { ...worn, stuff: STUFF.twill, color: shade(accent, 0.7) },
     );
-    for (const sd of [-1, 1]) {
-      const path = [];
-      for (let i = 0; i <= 14; i++) {
-        const q = i / 14;
-        const f = Math.cos(q * Math.PI * 0.94);
-        const v = q < 0.5 ? 0.18 + 0.75 * smooth(0, 1, q * 2) : 0.93 - 0.1 * (q - 0.5) * 2;
-        const p = at(0.5, v, thick + 0.006 * k);
-        const b = at(0, v, thick + 0.006 * k);
-        path.push([
-          sd * rx * (0.72 - 0.12 * Math.sin(q * Math.PI)),
-          p[1] + (1 - Math.abs(f)) * 0.014 * k,
-          f > 0 ? p[2] * Math.min(1, f * 1.25) * 0.94 : -b[2] * f * 1.1,
-        ]);
+    // straps: up the chest, over the shoulders and down to the pack, lying on the clothes
+    const x0 = rx * 0.56;
+    const lift = thick + (sp.top === 'overalls' ? 0.016 : 0.007) * k;
+    /** The point of the shirt at height v that is x0 from the middle, in front (1) or behind (-1). */
+    const lies = (v, side, out) => {
+      let [lo, hi] = [0, 0.25];
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2;
+        if (at(0.5 + mid, v, out)[0] < x0) lo = mid;
+        else hi = mid;
       }
-      clay.sweep(path, 6, () => [0.015 * k, 0.006 * k], {
-        ...worn,
-        stuff: STUFF.twill,
-        color: shade(accent, 0.7),
-        up: (p) => [0, Math.max(0, p[1] - hip - torso * 0.7), p[2]],
-      });
-    }
+      return at(side > 0 ? 0.5 + lo : 1 - lo, v, out);
+    };
+    let top = 0.8;
+    while (top < 0.99 && at(0.75, top + 0.005, lift)[0] > x0) top += 0.005;
+    const path = [];
+    const ups = [];
+    const n = 11;
+    for (const side of [1, -1])
+      for (let i = side > 0 ? 0 : 1; i <= n; i++) {
+        // closer together near the shoulder, where it curves
+        const t = side > 0 ? 1 - (1 - i / n) ** 1.8 : 1 - (i / n) ** 1.8;
+        const v = lerp(side > 0 ? 0.16 : 0.62, top, t);
+        const p = lies(v, side, lift);
+        const q = lies(v, side, lift + 0.01);
+        const turn = smooth(0.8, 1, t);
+        path.push(p);
+        ups.push([0.2 * (1 - turn) * (q[0] - p[0]), turn * 0.01 + q[1] - p[1], (q[2] - p[2]) * (1 - turn)]);
+      }
+    const end = path[path.length - 1];
+    path.push([end[0], end[1] - 0.01 * k, back + 0.01 * k]);
+    ups.push(ups[ups.length - 1]);
+    for (const sd of [-1, 1])
+      clay.sweep(
+        path.map((p) => [sd * p[0], p[1], p[2]]),
+        8,
+        () => [0.015 * k, 0.0055 * k],
+        {
+          ...worn,
+          stuff: STUFF.twill,
+          color: shade(accent, 0.7),
+          up: (p, t) => {
+            const q = ups[Math.round(t * (ups.length - 1))];
+            return [sd * q[0], q[1], q[2]];
+          },
+        },
+      );
   }
   if (has('superhero cape')) {
+    const pack = has('giant backpack'); // under a pack the cape lies flat
     const len = torso * 0.95 + m.thigh * 0.95;
-    clay.grid(
-      26,
-      10,
-      (u, v) => {
-        const t = 1 - v;
-        const x = (u - 0.5) * 2;
-        const wide = rx * (0.62 + 0.85 * smooth(0, 1, t));
-        const fold = Math.sin(u * Math.PI * 7) * 0.016 * k * t;
-        return [
-          x * wide,
-          hip + torso * 0.965 - t * len - x * x * 0.02 * k * (1 - t),
-          -rz * (0.62 + 0.62 * smooth(0, 0.3, t)) -
-            0.02 * k -
-            t * 0.07 * k +
-            fold +
-            x * x * 0.035 * k * (1 - t),
-        ];
-      },
-      { ...worn, stuff: STUFF.jersey, color: '#d92f3f', flip: true, size: [0.4, len] },
-    );
-    clay.grid(
-      26,
-      10,
-      (u, v) => {
-        const t = 1 - v;
-        const x = (u - 0.5) * 2;
-        const wide = rx * (0.62 + 0.85 * smooth(0, 1, t));
-        const fold = Math.sin(u * Math.PI * 7) * 0.016 * k * t;
-        return [
-          x * wide,
-          hip + torso * 0.965 - t * len - x * x * 0.02 * k * (1 - t),
-          -rz * (0.62 + 0.62 * smooth(0, 0.3, t)) -
-            0.016 * k -
-            t * 0.07 * k +
-            fold +
-            x * x * 0.035 * k * (1 - t),
-        ];
-      },
-      { ...worn, stuff: STUFF.jersey, color: '#a81f30', size: [0.4, len] },
-    );
+    for (const [gap, color, flip] of [
+      [0.02, '#d92f3f', true],
+      [0.016, '#a81f30', false],
+    ])
+      clay.grid(
+        26,
+        14,
+        (u, v) => {
+          const t = 1 - v;
+          const x = (u - 0.5) * 2;
+          const wide = rx * (0.62 + 0.85 * smooth(0, 1, t));
+          const fold = Math.sin(u * Math.PI * 7) * 0.016 * k * (pack ? smooth(0.5, 0.9, t) * 0.5 : t);
+          const y = hip + torso * 0.965 - t * len - x * x * 0.02 * k * (1 - t);
+          const hang =
+            -rz * (0.62 + 0.62 * smooth(0, 0.3, t)) -
+            (pack ? smooth(0.55, 1, t) * 0.05 : t * 0.07) * k +
+            x * x * 0.035 * k * (1 - t);
+          // it falls from the widest part of the back
+          const lies = at(0, Math.max(0.25, Math.min(1, (y - hip) / torso)), thick)[2];
+          return [
+            x * wide,
+            y,
+            Math.min(hang, lies) - gap * k + Math.min(fold, 0.004 * k + Math.max(0, lies - hang)),
+          ];
+        },
+        { ...worn, stuff: STUFF.jersey, color, flip, size: [0.4, len] },
+      );
     ring('#d92f3f', 0.56, 0.965, 0.0125 * k, STUFF.jersey);
     clay.egg(at(0.5, 0.9, 0.012 * k), [0.014 * k, 0.014 * k, 0.006 * k], {
       ...worn,
@@ -785,7 +884,7 @@ function wear(clay, sp, m, has) {
     );
   }
   if (has('bandana')) {
-    ring('#d92f3f', 0.55, 0.985, 0.0135 * k, STUFF.jersey, 0.14);
+    ring('#d92f3f', 0.6, 0.985, 0.017 * k, STUFF.jersey, 0.14);
     clay.grid(
       10,
       6,
@@ -794,7 +893,7 @@ function wear(clay, sp, m, has) {
         return at(
           0.5 + x * 0.17 * (0.06 + 0.94 * v),
           0.68 + v * 0.27,
-          thick + 0.004 * k + 0.008 * k * Math.sin(v * Math.PI),
+          thick + 0.009 * k + 0.008 * k * Math.sin(v * Math.PI),
         );
       },
       { ...worn, stuff: STUFF.jersey, pattern: 3, color: '#d92f3f', color2: '#ffffff', size: [0.13, 0.1] },

@@ -247,9 +247,10 @@ export class Clay {
   /**
    * Adds hair (hair.js): its uv are strand coordinates and userData.stuff says what
    * each point is made of and how many combed clumps fit in one unit of uv.x.
-   * Long hair hangs from the head but rests on the body below the chin.
+   * Long hair hangs from the head but rests on the body below the chin:
+   * rest(p) moves a point out of the clothes.
    */
-  absorbHair(g, at, chin, reach) {
+  absorbHair(g, at, chin, reach, rest) {
     const own = g.userData.stuff;
     const from = this.count;
     this.absorb(g, 'head', at, {
@@ -258,6 +259,9 @@ export class Clay {
       weigh: (p) => ['head', 'body', 0.8 * smooth(chin, chin - reach, p[1])],
     });
     for (let i = 0; i < own.length; i++) {
+      const q = (from + i) * 3;
+      const p = rest(this.pos.slice(q, q + 3));
+      for (let e = 0; e < 3; e++) this.pos[q + e] = p[e];
       this.fig[(from + i) * 4] = own[i][0];
       this.fig[(from + i) * 4 + 3] = own[i][1];
     }
@@ -318,6 +322,7 @@ export class Clay {
         }
     }
     const steps = [2.2, 3.4, 5, 7];
+    const shade = new Float32Array(this.count);
     for (let i = 0; i < this.count; i++) {
       const stuff = this.fig[i * 4] % 16;
       if (stuff === STUFF.eye) continue;
@@ -342,7 +347,30 @@ export class Clay {
           }
         }
       }
-      const k = 1 - 0.62 * smooth(0.08, 0.95, shut / (all || 1));
+      shade[i] = smooth(0.08, 0.95, shut / (all || 1));
+    }
+    // soften it from point to point
+    const sum = new Float32Array(this.count);
+    const num = new Float32Array(this.count);
+    for (let pass = 0; pass < 3; pass++) {
+      sum.fill(0);
+      num.fill(0);
+      for (let t = 0; t < idx.length; t += 3) {
+        const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
+        const s = shade[a] + shade[b] + shade[c];
+        sum[a] += s;
+        sum[b] += s;
+        sum[c] += s;
+        num[a] += 3;
+        num[b] += 3;
+        num[c] += 3;
+      }
+      for (let i = 0; i < this.count; i++) if (num[i]) shade[i] = sum[i] / num[i];
+    }
+    for (let i = 0; i < this.count; i++) {
+      const stuff = this.fig[i * 4] % 16;
+      const k = 1 - 0.62 * shade[i];
+      const p = i * 3;
       // the shade keeps some warmth, more so on skin
       this.col[p] *= k ** (stuff === STUFF.skin ? 0.8 : 0.94);
       this.col[p + 1] *= k;

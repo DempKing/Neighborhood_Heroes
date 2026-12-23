@@ -45,7 +45,7 @@ vec3 figPattern(vec3 base, float kind, vec2 q) {
     return mix(base, vCol2, 1.0 - smoothstep(0.25 - a, 0.25 + a, d));
   }
   if (kind < 4.5) { // tie-dye: a rainbow swirl
-    vec2 c = q - vec2(0.0, 0.13);
+    vec2 c = vec2(abs(q.x), q.y - 0.13); // folded in half before dyeing, so the back has no seam
     float s = length(c) * 26.0 + atan(c.y, c.x) * 0.95 + 0.35 * sin(c.x * 60.0) * sin(c.y * 50.0);
     vec3 h = 0.5 + 0.5 * cos(s + vec3(0.0, 2.1, 4.2));
     return mix(vec3(1.0), h, 0.86);
@@ -80,6 +80,7 @@ float figSparkle(vec2 p) {
 }
 // soft wrinkles: long shallow folds that come and go across the cloth
 float figFolds(vec2 q) {
+  q.x = abs(q.x); // the same on both sides, so there's no seam down the back
   float drift = sin(q.x * 13.0 + 1.3) * 1.9 + sin(q.x * 29.0 - q.y * 11.0) * 0.7;
   float f = sin(q.y * 47.0 + drift + q.x * 16.0);
   float where = smoothstep(-0.2, 0.9, sin(q.x * 21.0 + q.y * 9.0 + 0.6) * sin(q.y * 15.0 - q.x * 7.0 + 2.1));
