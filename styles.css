@@ -970,8 +970,8 @@ table.list tr.click:hover {
   display: flex;
   gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
   justify-content: center;
+  white-space: nowrap;
 }
 .play-score {
   background: var(--ink);
@@ -1045,7 +1045,7 @@ table.list tr.click:hover {
 .play-meter {
   position: absolute;
   left: 50%;
-  bottom: 150px;
+  bottom: 72px;
   transform: translateX(-50%);
   width: 260px;
   height: 22px;
@@ -1072,18 +1072,24 @@ table.list tr.click:hover {
 .play-meter.hidden {
   display: none;
 }
+/* the info strip hangs under the scoreboard, over the stands: nothing covers the kids near you */
 .play-bottom {
   position: absolute;
   left: 50%;
-  bottom: 12px;
+  top: 62px;
   transform: translateX(-50%);
-  width: min(760px, calc(100vw - 24px));
-  z-index: 9;
-  padding: 8px 14px;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 24px));
+  z-index: 8;
+  padding: 4px 14px;
+  text-align: center;
+  opacity: 0.92;
+  pointer-events: none;
 }
 .play-row {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   font-weight: 800;
 }
@@ -1111,9 +1117,11 @@ table.list tr.click:hover {
   margin-top: 2px;
 }
 .play-line {
-  font-size: 16px;
-  margin-top: 2px;
-  min-height: 22px;
+  font-size: 14px;
+}
+.play-hint:empty,
+.play-line:empty {
+  display: none;
 }
 .play-howto {
   display: grid;
@@ -1126,7 +1134,7 @@ table.list tr.click:hover {
 .play-targets {
   position: absolute;
   left: 50%;
-  bottom: 118px;
+  bottom: 16px;
   transform: translateX(-50%);
   z-index: 11;
   display: flex;
@@ -1295,25 +1303,17 @@ body.input-touch .play-touch {
   border-color: var(--orange);
   box-shadow: 0 0 0 6px rgba(255, 140, 40, 0.45);
 }
-/* on touch screens the info card is a slim strip between the thumbs and never catches a touch */
 body.input-touch .play-bottom {
-  pointer-events: none;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  width: min(420px, calc(100vw - 440px));
-  padding: 4px 10px;
-  opacity: 0.92;
+  top: calc(max(6px, env(safe-area-inset-top)) + 42px);
+  padding: 2px 10px;
 }
 body.input-touch .play-bottom .play-hint,
 body.input-touch .play-bottom .play-line {
   font-size: 12px;
   line-height: 1.25;
-  min-height: 0;
 }
 body.input-touch .play-bottom .play-who {
   font-size: 13px;
-}
-body.input-touch .play-bottom .play-stamina {
-  flex: 1 1 60px;
 }
 body.input-touch .play-hud {
   top: max(6px, env(safe-area-inset-top));
@@ -1335,13 +1335,16 @@ body.input-touch .play-time {
   white-space: nowrap;
 }
 body.input-touch .play-meter {
-  bottom: 92px;
+  bottom: 62px;
 }
 body.input-touch .play-hud .btn {
   white-space: nowrap;
 }
 body.input-touch .play-targets {
-  bottom: 96px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(430px, calc(100vw - 430px));
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
 }
 body.input-touch .play-target {
@@ -1349,10 +1352,7 @@ body.input-touch .play-target {
   font-size: 12px;
 }
 @media (orientation: portrait) {
-  /* there's room above the field, so nothing covers the play */
   body.input-touch .play-bottom {
-    bottom: auto;
-    top: calc(max(6px, env(safe-area-inset-top)) + 48px);
     width: calc(100vw - 20px);
   }
   body.input-touch .play-targets {
