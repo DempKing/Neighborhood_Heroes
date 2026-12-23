@@ -18,7 +18,7 @@ const NODE_KEYS = new Set([
 const SIDE_FLIP = { N: 'S', S: 'N', E: 'W', W: 'E' };
 /**
  * Turn a whole location 180° (x -> -x, z -> -z) so its main building faces the
- * camera in the 2D view. Every coordinate the game reads (spawns, zones, spots,
+ * camera. Every coordinate the game reads (spawns, zones, spots,
  * colliders, rooms, extras) turns with it. desc.xf(x, z) converts old coordinates.
  */
 export function turnAround(desc) {
@@ -53,6 +53,7 @@ export function turnAround(desc) {
       o.cx = -o.cx;
       o.cz = -o.cz;
     }
+    if (typeof o.walkZ === 'number') o.walkZ = -o.walkZ;
     if (typeof o.face === 'number') o.face = -o.face;
     if (typeof o.side === 'string' && SIDE_FLIP[o.side]) o.side = SIDE_FLIP[o.side];
     for (const [k, v] of Object.entries(o)) if (!NODE_KEYS.has(k)) fix(v);
