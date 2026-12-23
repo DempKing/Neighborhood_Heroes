@@ -1,7 +1,7 @@
 // Sports fields whose look follows the upgrade tiers (crooked wood goals -> pro).
 import { FIELD_SIZE, fieldSizes } from '../data/fieldSizes.js';
 import { mulberry32 } from '../game/rng.js';
-import { BOX, Builder, CYL, shade, textTexture, TORUS } from './build.js';
+import { BOX, Builder, CYL, PRISM, shade, textTexture, TORUS } from './build.js';
 import { bench, bleachers, lawnChair, lemonadeStand } from './props.js';
 import * as THREE from 'three';
 
@@ -250,13 +250,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
         });
       else {
         b.cyl(0.03, 0.03, 1.4, '#eeeeee', x, 0, z);
-        b.add(
-          new THREE.ConeGeometry(1, 1, 3),
-          ft >= 3 ? colors[0] : '#ffd23f',
-          [x + 0.18, 1.25, z],
-          [0, 0, Math.PI / 2],
-          [0.12, 0.38, 0.03],
-        );
+        poleFlag(b, x, 1.25, z, ft >= 3 ? colors[0] : '#ffd23f');
         if (ft >= 4) b.sphere(0.07, '#fffbe0', x, 1.45, z);
       }
     }
@@ -314,7 +308,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     const at = up.announcer || 0;
     const anX = cx - L / 2 - 0.5;
     const anZ = sideZ - 1.6;
-    if (at === 1) b.cone(0.15, 0.4, '#ff006e', anX, 0.5, anZ, { rot: [0, 0, Math.PI / 2] });
+    if (at === 1) megaphone(b, anX + 2.5, anZ);
     if (at >= 2)
       for (const dx of [-1, 1]) {
         b.cyl(0.05, 0.05, 3, '#555', anX + 2 + dx * 1.6, 0, anZ);
@@ -668,7 +662,7 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
     if (an >= 3) {
       b.box(2, 1.2, 2.5, '#6c757d', hx - 6, 2.2, hz - 3.5);
       for (const dz of [-1, 1]) b.box(0.15, 2.2, 0.15, '#555', hx - 6, 0, hz - 3.5 + dz);
-    } else if (an >= 1) b.cone(0.15, 0.4, '#ff006e', hx - 4.5, 0.5, hz - 2.6, { rot: [0, 0, Math.PI / 2] });
+    } else if (an >= 1) megaphone(b, hx - 4.5, hz - 2.6);
   }
   info.sideZ = hz - 7;
   info.farZ = hz - 7;
@@ -733,6 +727,20 @@ function hoop(b, x, z, dir, tier, rimY) {
     );
 }
 
+/** The first announcer upgrade: a megaphone resting on a little table. */
+function megaphone(b, x, z) {
+  b.box(0.7, 0.06, 0.5, '#c49a6c', x, 0.6, z, { mat: 'wood' });
+  for (const dx of [-0.28, 0.28]) b.box(0.06, 0.6, 0.4, '#a97c50', x + dx, 0, z, { mat: 'wood' });
+  b.cyl(0.05, 0.17, 0.38, '#ff006e', x, 0.66, z, { mat: 'plastic' });
+  b.cyl(0.055, 0.055, 0.05, '#ffffff', x, 1.03, z, { mat: 'plastic' });
+}
+
+/** A small triangular flag on a pole at (x, z): the wide end on the pole, the point flying free. */
+function poleFlag(b, x, y, z, color, len = 0.42, h = 0.27) {
+  // the prism's base runs up the pole and its tip points along +x
+  b.add(PRISM, color, [x, y, z], [0, 0, -Math.PI / 2], [h, len, 0.03], null, 'fabric');
+}
+
 /** A football goal post. */
 function footballGoal(b, x, z, tier) {
   if (tier === 0) {
@@ -743,8 +751,7 @@ function footballGoal(b, x, z, tier) {
   b.cyl(0.06, 0.06, 1.6, col, x, 0, z);
   b.box(0.08, 0.08, 2.6, col, x, 1.6, z);
   for (const sz of [-1.3, 1.3]) b.cyl(0.05, 0.05, tier === 1 ? 1.2 : 2.2, col, x, 1.6, z + sz);
-  if (tier === 1)
-    for (const sz of [-1.3, 1.3]) b.cone(0.18, 0.45, '#e9c46a', x, 2.8, z + sz, { rot: [Math.PI, 0, 0] });
+  if (tier === 1) for (const sz of [-1.3, 1.3]) poleFlag(b, x, 2.65, z + sz, '#ff7b00');
 }
 
 export { CYL, textTexture };
