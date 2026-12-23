@@ -3,6 +3,7 @@ import { KIDS } from '../data/kids.js';
 import { Engine } from '../world3d/engine.js';
 import { lookFromKid } from '../world3d/looks.js';
 import * as S from '../world3d/scenes.js';
+import { playCamera } from '../ui/playCamera.js';
 
 const q = new URLSearchParams(location.search);
 const which = q.get('s') || 'home';
@@ -103,6 +104,13 @@ if (q.get('cine'))
     desc.fieldInfo ? { x: desc.fieldInfo.cx, z: desc.fieldInfo.cz } : { x: sx, z: sz },
     Number(q.get('cine')) || 22,
   );
+// play=x,z frames the field the way a match does, with the ball at that offset
+if (q.get('play') && desc.fieldInfo) {
+  const [bx, bz] = q.get('play').split(',').map(Number);
+  const ball = { x: desc.fieldInfo.cx + bx, z: desc.fieldInfo.cz + bz, vx: 0 };
+  const cam = playCamera(eng, desc.fieldInfo, sport);
+  for (let i = 0; i < 80; i++) cam(0.1, ball);
+}
 // draw a couple of steps, then stop, so a screenshot costs only one frame
 eng._loop = () => {};
 if (q.get('go')) for (let i = 0; i < 40; i++) eng.tick(0.03);

@@ -32,7 +32,7 @@ const HOOD_STYLE = {
     styles: ['colonial'],
     big: true,
   },
-  riverside: { walls: ['#c98b5e', '#b97a52', '#a96a48'], roofs: ['#6d4c41'], tree: 1, apts: true },
+  riverside: { walls: ['#eaa987', '#dfa07c', '#d9947a'], roofs: ['#6d4c41'], tree: 1, apts: true },
   oldtown: {
     walls: ['#c96a4e', '#b85c38', '#d08c60', '#a44a3f'],
     roofs: ['#3d2b26', '#4a3a32'],
@@ -60,9 +60,10 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
   const midX = (-72 + culX) / 2;
   const sc = base({ minX: -74, maxX: culX + 12, minZ: -38, maxZ: 30 });
   const b = sc.b;
-  ground(sc, midX, -4, len + 40, 90);
-  road(b, midX, 0, len, 7);
-  for (const sd of [-1, 1]) sidewalk(b, midX, sd * 4.75, len, 2);
+  ground(sc, midX - 10, -4, len + 110, 90);
+  // the street runs on past the west edge you can walk to
+  road(b, midX - 20, 0, len + 40, 7);
+  for (const sd of [-1, 1]) sidewalk(b, midX - 20, sd * 4.75, len + 40, 2);
   // cul-de-sac
   b.cyl(10, 10, 0.036, '#7d8192', culX, 0, 0, { mat: 'asphalt' });
   b.cyl(3, 3, 0.1, '#83c35a', culX, 0, 0, { mat: 'grass' });
@@ -70,9 +71,9 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
   zone(sc, 'cul-de-sac', culX, 0, 12, 12);
   // the waterfront: a paved promenade, a low railing and the creek, with a little bridge
   const CZ = 12; // creek center
-  b.box(len + 40, 0.05, 1.9, '#ead6b8', midX, 0, 6.7, { mat: 'paving' });
-  b.box(len + 40, 0.05, 8, '#4f9fd4', midX, 0.01, CZ, { mat: 'water' });
-  b.box(len + 40, 0.03, 9.4, '#b59f7c', midX, 0, CZ, { mat: 'dirt' });
+  b.box(len + 80, 0.05, 1.9, '#ead6b8', midX, 0, 6.7, { mat: 'paving' });
+  b.box(len + 80, 0.05, 8, '#4f9fd4', midX, 0.01, CZ, { mat: 'water' });
+  b.box(len + 80, 0.03, 9.4, '#b59f7c', midX, 0, CZ, { mat: 'dirt' });
   sc.colliders.push(
     { minX: -90, maxX: -3, minZ: 7.6, maxZ: CZ + 4.7 },
     { minX: 3, maxX: culX + 30, minZ: 7.6, maxZ: CZ + 4.7 },
@@ -80,7 +81,7 @@ export function buildNeighborhood(hoodId, residents, opts = {}) {
   b.box(5, 0.3, 10, '#8d5a3b', 0, 0.05, CZ, { mat: 'wood' });
   for (const sd of [-2.4, 2.4]) b.box(0.12, 0.9, 10, '#6e4a2c', sd, 0.35, CZ, { mat: 'wood' });
   // railing along the water, with a gap for the bridge
-  P.fence(b, -76, 7.55, -3, 7.55, '#f4ead5', 0.8);
+  P.fence(b, -112, 7.55, -3, 7.55, '#f4ead5', 0.8);
   P.fence(b, 3, 7.55, culX - 12, 7.55, '#f4ead5', 0.8);
   for (let i = 0; i < 24; i++)
     b.sphere(

@@ -428,10 +428,16 @@ export class Engine {
     return { x: o.x + d.x * t, z: o.z + d.z * t };
   }
 
-  /** World position to screen position. */
+  /**
+   * World position to screen position (CSS px from the top left of the view).
+   * Behind the camera, visible is false and x/y still lie on the correct side.
+   */
   toScreen(x, y, z) {
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.w, y: ((1 - v.y) / 2) * this.h, visible: v.z < 1 };
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+    const visible = v.z < -this.camera.near;
+    const side = v.z > 0 ? -1 : 1; // projecting a point behind you mirrors it
+    v.applyMatrix4(this.camera.projectionMatrix);
+    return { x: ((v.x * side + 1) / 2) * this.w, y: ((1 - v.y * side) / 2) * this.h, visible };
   }
 
   // Building views

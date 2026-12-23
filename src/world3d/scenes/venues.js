@@ -7,23 +7,23 @@ import { act, base, finish, ground, portico, zone } from './common.js';
 
 /** A park/league field for away games (and the school/park fields). */
 export function buildVenue(sport, upgrades, colors, label) {
-  const sc = base({ minX: -34, maxX: 34, minZ: -26, maxZ: 30 });
-  ground(sc, 0, 0, 140, 110);
+  const sc = base({ minX: -38, maxX: 38, minZ: -40, maxZ: 34 });
+  ground(sc, 0, 0, 180, 130);
   const b = sc.b;
-  for (let k = 0; k < 9; k++) P.tree(b, -32 + k * 8, -24, 1.2 + (k % 3) * 0.15, k % 4);
-  for (let k = 0; k < 4; k++) P.pine(b, -30 + k * 20, 28, 1.3);
-  b.box(60, 0.06, 6, '#7d8192', 0, 0, 24, { mat: 'asphalt' });
-  P.car(b, -14, 24, Math.PI / 2, '#e63946');
-  P.car(b, 6, 24, Math.PI / 2, '#2a9d8f');
-  const field = buildField(sport, upgrades, colors, 0, 2, { label, farBoard: true });
+  for (let k = 0; k < 12; k++) P.tree(b, -44 + k * 8, -32 - (k % 2) * 3, 1.3 + (k % 3) * 0.15, k % 4);
+  b.box(180, 0.06, 6, '#7d8192', 0, 0, 30, { mat: 'asphalt' });
+  P.car(b, -14, 30, Math.PI / 2, '#e63946');
+  P.car(b, 6, 30, Math.PI / 2, '#2a9d8f');
+  const field = buildField(sport, upgrades, colors, 0, 2, { label });
   sc.group.add(field.group);
   sc.colliders.push(...field.colliders);
   sc.fieldInfo = field.info;
   sc.setScore = field.setScore;
-  P.addSign(sc.group, label, -14, 2.6, -19.6, 6);
-  sc.spawn = { x: 0, z: 20, rot: Math.PI };
-  sc.grass.push({ x: -28, z: 0, w: 10, d: 40 }, { x: 28, z: 0, w: 10, d: 40 });
-  return finish(sc, [{ minX: -18, maxX: 18, minZ: -14, maxZ: 18 }]);
+  for (const dx of [-2, 2]) b.box(0.18, 3.2, 0.18, '#8d5a3b', -15 + dx, 0, -27.1, { mat: 'wood' });
+  P.addSign(sc.group, label, -15, 3.4, -27, 6);
+  sc.spawn = { x: 0, z: 24, rot: Math.PI };
+  sc.grass.push({ x: -32, z: 0, w: 10, d: 50 }, { x: 32, z: 0, w: 10, d: 50 });
+  return finish(sc, [{ minX: -26, maxX: 26, minZ: -24, maxZ: 24 }]);
 }
 /**
  * Hilltop Prep: the fancy private school up in Oakridge Heights. Iron gates, a
@@ -32,29 +32,29 @@ export function buildVenue(sport, upgrades, colors, label) {
  * played).
  */
 export function buildHilltop(sport = 'soccer') {
-  const sc = base({ minX: -40, maxX: 40, minZ: -60, maxZ: 34 });
+  const sc = base({ minX: -40, maxX: 40, minZ: -66, maxZ: 42 });
   const b = sc.b;
   const NAVY = '#13294b';
   const GOLD = '#f2c14e';
   const STONE = '#d9d2c3';
-  ground(sc, 0, -12, 120, 120);
+  ground(sc, 0, -12, 180, 150);
   // Driveway and iron gate at the south edge.
-  b.box(10, 0.06, 12, '#8a8279', 0, 0, 30, { mat: 'concrete' });
+  b.box(10, 0.06, 12, '#8a8279', 0, 0, 38, { mat: 'concrete' });
   for (const sd of [-1, 1]) {
-    b.box(1.1, 3.2, 1.1, STONE, sd * 5.6, 0, 26, { mat: 'stucco', collide: true });
-    b.sphere(0.45, GOLD, sd * 5.6, 3.5, 26, [1, 1, 1], { mat: 'metal' });
+    b.box(1.1, 3.2, 1.1, STONE, sd * 5.6, 0, 34, { mat: 'stucco', collide: true });
+    b.sphere(0.45, GOLD, sd * 5.6, 3.5, 34, [1, 1, 1], { mat: 'metal' });
     for (let k = 0; k < 14; k++)
-      b.box(0.08, 2.4, 0.08, '#1d1d1f', sd * (6.6 + k * 1.2), 0, 26, { mat: 'metal' });
-    b.box(16.8, 0.12, 0.12, '#1d1d1f', sd * 14.4, 2.2, 26, { mat: 'metal' });
+      b.box(0.08, 2.4, 0.08, '#1d1d1f', sd * (6.6 + k * 1.2), 0, 34, { mat: 'metal' });
+    b.box(16.8, 0.12, 0.12, '#1d1d1f', sd * 14.4, 2.2, 34, { mat: 'metal' });
     sc.colliders.push({
       minX: Math.min(sd * 6.2, sd * 23),
       maxX: Math.max(sd * 6.2, sd * 23),
-      minZ: 25.8,
-      maxZ: 26.2,
+      minZ: 33.8,
+      maxZ: 34.2,
     });
   }
-  P.addSign(sc.group, 'HILLTOP PREPARATORY ACADEMY', 0, 4.3, 26.6, 6, 0, { bg: NAVY, color: GOLD });
-  const Z = -44;
+  P.addSign(sc.group, 'HILLTOP PREPARATORY ACADEMY', 0, 4.3, 34.6, 6, 0, { bg: NAVY, color: GOLD });
+  const Z = -50;
   // The hall and its quad sit behind the field, facing the camera. The quad: stone paths, fountain, hedges, lamps and benches.
   b.box(4, 0.08, 22, '#cfc6b4', 0, 0, Z + 15, { mat: 'stucco' });
   b.box(30, 0.08, 3, '#cfc6b4', 0, 0, Z + 16, { mat: 'stucco' });
@@ -111,7 +111,7 @@ export function buildHilltop(sport = 'soccer') {
     b.box(1.6, 1.0, 0.04, fx < 0 ? NAVY : GOLD, fx + (fx < 0 ? 0.85 : -0.85), 7, Z + 6.5, { mat: 'fabric' });
   }
   // Paths from the gate around the field to the quad.
-  for (const sd of [-1, 1]) b.box(3, 0.08, 44, '#cfc6b4', sd * 24, 0, 2, { mat: 'stucco' });
+  for (const sd of [-1, 1]) b.box(3, 0.08, 62, '#cfc6b4', sd * 27, 0, 2, { mat: 'stucco' });
   // The field: every upgrade money can buy, in Hilltop colors.
   const up = {
     goals: 4,
@@ -125,7 +125,7 @@ export function buildHilltop(sport = 'soccer') {
     uniforms: 4,
     training: 3,
   };
-  const field = buildField(sport, up, [NAVY, GOLD], 0, 0, { label: 'HAWKS', farBoard: true });
+  const field = buildField(sport, up, [NAVY, GOLD], 0, 0, { label: 'HAWKS' });
   sc.group.add(field.group);
   sc.colliders.push(...field.colliders);
   sc.fieldInfo = field.info;
@@ -135,11 +135,11 @@ export function buildHilltop(sport = 'soccer') {
   zone(sc, 'courtyard', 0, Z + 11, 14, 4);
   zone(sc, 'field', field.info.cx, field.info.cz, FIELD_SIZE[sport].L * 0.7, FIELD_SIZE[sport].W * 0.6);
   act(sc, 'hilltop-plaque', 0, Z + 10.2, 'Read the plaque');
-  act(sc, 'hilltop-scout', 14, 20, 'Watch the Hawks (scouting report)');
-  act(sc, 'exit', 0, 31, 'Leave (Town Map)', {}, 2.6);
-  sc.spawn = { x: 0, z: 29, rot: Math.PI };
+  act(sc, 'hilltop-scout', 14, 24, 'Watch the Hawks (scouting report)');
+  act(sc, 'exit', 0, 40, 'Leave (Town Map)', {}, 2.6);
+  sc.spawn = { x: 0, z: 37, rot: Math.PI };
   sc.grass.push({ x: -32, z: 0, w: 10, d: 30 }, { x: 32, z: 0, w: 10, d: 30 });
-  return finish(sc, [{ minX: -22, maxX: 22, minZ: -20, maxZ: 20 }]);
+  return finish(sc, [{ minX: -26, maxX: 26, minZ: -26, maxZ: 24 }]);
 }
 
 /** The lawn behind the character creator: mowed stripes and a chalk circle to stand on. */

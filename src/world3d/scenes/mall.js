@@ -12,7 +12,7 @@ export function buildMall() {
   const sc = base({ minX: -98, maxX: 56, minZ: -22, maxZ: 26 });
   const b = sc.b;
   const rng = mulberry32(5);
-  ground(sc, -20, 0, 170, 70);
+  ground(sc, -20, 0, 290, 110);
   b.box(42, 0.06, 46, '#7d8192', -77, 0, 0, { mat: 'asphalt' });
   for (let i = 0; i < 9; i++) b.box(0.15, 0.065, 5, '#ffffff', -92 + i * 4, 0.005, -12, { mat: 'plain' });
   for (let i = 0; i < 9; i++) b.box(0.15, 0.065, 5, '#ffffff', -92 + i * 4, 0.005, 12, { mat: 'plain' });
@@ -55,7 +55,7 @@ export function buildMall() {
     },
   });
   const mb = mall.b;
-  P.addSign(sc.group, 'SUNCREST MALL', -54.4, 5.0, 1, 9, -Math.PI / 2, {
+  P.addSign(sc.group, 'SUNCREST MALL', -54.6, 6.6, 1, 9, -Math.PI / 2, {
     bg: '#e63946',
     color: '#ffffff',
     stroke: '#7a1020',

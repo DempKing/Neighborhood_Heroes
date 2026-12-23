@@ -30,6 +30,7 @@ import { crowdCheer, duckMusic, sfx, startCrowd, stopCrowd } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 import { playerLook } from './game.js';
 import { playLive } from './livePlay.js';
+import { playCamera } from './playCamera.js';
 import { makeDirector, stagePlay } from './matchPlays.js';
 import { clutch } from './minigames.js';
 import { maybeOpenSignup } from './signup.js';
@@ -297,23 +298,12 @@ export function playMatch(game, g, opp, week, { live = true } = {}) {
   game.desc.group.add(ball);
   const speedRef = { v: 1 };
   const d = makeDirector(e, ball, speedRef);
-  const camAt = new THREE.Vector3(f.cx, 0, f.cz);
   const updater = (dt) => {
     d.update(dt);
-    // Broadcast camera: stays on the sideline and drifts with the ball.
-    if (e.cine) {
-      const bx =
-        sport === 'baseball' ? f.cx + (ball.position.x - f.cx) * 0.5 : f.cx + (ball.position.x - f.cx) * 0.7;
-      camAt.lerp(new THREE.Vector3(bx, 0, f.cz + (ball.position.z - f.cz) * 0.4), Math.min(1, dt * 1.6));
-      e.cine.center.copy(camAt);
-      e.cine.look.set(camAt.x, 0.6, camAt.z);
-    }
+    followPlay(dt, ball.position);
   };
   e.extraUpdaters.add(updater);
-  e.cinematic({ x: f.cx, z: f.cz }, Math.max(f.L, f.W) * 0.62, {
-    height: Math.max(f.L, f.W) * 0.42,
-    spin: 0,
-  });
+  const followPlay = playCamera(e, f, sport);
 
   // overlay
   const sbNames = [g.home, g.away];

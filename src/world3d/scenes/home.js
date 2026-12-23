@@ -2,8 +2,9 @@
 import { mulberry32 } from '../../game/rng.js';
 import { Builder, shade, TORUS } from '../build.js';
 import { finishArea, makeArea, wallPicture } from '../buildings.js';
-import { buildField } from '../fields.js';
+import { buildField, FIELD_SIZE } from '../fields.js';
 import * as P from '../props.js';
+import { turnAround } from './turning.js';
 import { trophyModel } from '../props.js';
 import { posterTexture } from '../textures.js';
 import { act, base, finish, ground, road, sidewalk, zone } from './common.js';
@@ -11,12 +12,12 @@ import { act, base, finish, ground, road, sidewalk, zone } from './common.js';
 // ======================================================== HOME ==========
 export function buildHome(opts) {
   const { sport, upgrades, colors, trophies = [], playerShirt = '#e63946' } = opts;
-  const sc = base({ minX: -24, maxX: 52, minZ: -31, maxZ: 38 });
+  const sc = base({ minX: -32, maxX: 52, minZ: -31, maxZ: 60 });
   const b = sc.b;
   const rng = mulberry32(7);
-  ground(sc, 6, 0, 110, 90);
-  road(b, 6, -26, 110, 7);
-  sidewalk(b, 6, -21.4, 110, 2);
+  ground(sc, 6, 14, 190, 150);
+  road(b, 6, -26, 190, 7);
+  sidewalk(b, 6, -21.4, 190, 2);
   // the houses next door, on the same side of the street
   P.house(b, -31, -9.5, {
     face: -1,
@@ -519,33 +520,38 @@ export function buildHome(opts) {
   b.cyl(0.8, 0.8, 0.06, '#e9e3d6', -2.5, 0.72, 0.5, { mat: 'plastic' });
   b.cyl(0.05, 0.05, 2.3, '#cfcfcf', -2.5, 0, 0.5, { mat: 'metal' });
   b.cone(1.3, 0.5, '#e63946', -2.5, 2.2, 0.5, { mat: 'fabric' });
-  P.fence(b, -20, -2, -20, 36);
-  P.fence(b, 20, -2, 20, 36);
-  P.fence(b, -20, 36, 20, 36);
-  P.fence(b, -20, -2, -9.3, -2);
-  P.fence(b, 9.3, -2, 20, -2);
+  const YARD = { x: 30, z: 54 };
+  P.fence(b, -YARD.x, -2, -YARD.x, YARD.z);
+  P.fence(b, YARD.x, -2, YARD.x, YARD.z);
+  P.fence(b, -YARD.x, YARD.z, YARD.x, YARD.z);
+  P.fence(b, -YARD.x, -2, -9.3, -2);
+  P.fence(b, 9.3, -2, YARD.x, -2);
   P.flowers(b, -15, 1, 6, 1.6, rng);
   P.addSign(sc.group, "Mom's Flowers: KEEP OUT", -15, 1.0, 2.0, 2.2, 0, { bg: '#ffe5ec' });
-  P.tree(b, 17, 33, 1.25, 2);
-  P.tree(b, -17.5, 33, 1.05, 3);
-  P.tree(b, -17.5, 5, 0.9, 0);
-  const field = buildField(sport, upgrades, colors, 0, 17, { label: 'Backyard' });
+  P.tree(b, 26, 50, 1.4, 2);
+  P.tree(b, -26, 50, 1.25, 3);
+  P.tree(b, -15, 51.5, 1.1, 0);
+  P.tree(b, 14, 51.5, 1.15, 1);
+  // The field is built facing the camera, then turned to match this scene, which
+  // itself gets turned around when it loads (see turning.js).
+  const deep = sport === 'baseball' ? 21 : FIELD_SIZE[sport].W / 2;
+  const built = buildField(sport, upgrades, colors, 0, -(5.5 + deep), { label: 'Backyard' });
+  const field = turnAround({ group: built.group, colliders: built.colliders, info: built.info });
   sc.group.add(field.group);
   sc.colliders.push(...field.colliders);
   sc.fieldInfo = field.info;
-  sc.setScore = field.setScore;
-  zone(sc, 'backyard', 0, 17, 26, 18);
+  sc.setScore = built.setScore;
+  zone(sc, 'backyard', 0, field.info.cz, 26, 18);
   act(sc, 'field', 0, 1.8, 'Team: tryouts / practice', {}, 2.0);
   P.streetLamp(b, -12, -22.2);
   P.streetLamp(b, 18, -22.2);
   sc.grass.push(
     { x: -14, z: -17.5, w: 12, d: 5 },
     { x: 14, z: -17.5, w: 12, d: 5 },
-    { x: -16, z: 16, w: 7, d: 36 },
-    { x: 16, z: 16, w: 7, d: 36 },
-    { x: 0, z: 31, w: 38, d: 9 },
-    { x: -30, z: 0, w: 18, d: 40 },
-    { x: 34, z: 0, w: 22, d: 40 },
+    { x: -27, z: 22, w: 5, d: 40 },
+    { x: 27, z: 22, w: 5, d: 40 },
+    { x: 0, z: 48, w: 50, d: 9 },
+    { x: -38, z: 0, w: 12, d: 40 },
   );
   sc.grassCount = 6000;
 

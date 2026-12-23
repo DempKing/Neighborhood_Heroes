@@ -185,7 +185,6 @@ export function makeArea(sc, opts) {
   if (opts.lid) {
     const lb = new Builder();
     lb.box(w + 0.2, 0.14, d + 0.2, '#ffffff', x, H, z, { mat: 'void' });
-    lb.box(w - 1, 0.16, 0.3, '#9aa5b1', x, H, z, { mat: 'metal' });
     const g = lb.mesh({ castShadow: false });
     g.userData.areaCtl = true;
     sc.group.add(g);

@@ -6,10 +6,10 @@ import * as THREE from 'three';
 
 /** Field sizes per sport. */
 export const FIELD_SIZE = {
-  soccer: { L: 26, W: 16 },
-  basketball: { L: 18, W: 10 },
-  baseball: { L: 26, W: 26 },
-  football: { L: 30, W: 13 },
+  soccer: { L: 40, W: 24 },
+  basketball: { L: 26, W: 14 },
+  baseball: { L: 34, W: 38 },
+  football: { L: 46, W: 20 },
 };
 
 /** Build a field centered at (cx, cz), long axis along x. Returns { group, colliders, info, setScore }. */
@@ -138,8 +138,18 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
       mat: 'grass',
       shade: stripe
         ? (x) => (Math.floor(((x + 0.5) * (L + 2.4)) / stripeW) % 2 ? '#5fa83f' : '#79c255')
-        : (x, y, z) => ((Math.round(x * 7) * 13 + Math.round(z * 5) * 7) % 11 === 0 ? '#9a8a5a' : null),
+        : null,
     });
+    // a yard field is worn down to dirt where kids play the most
+    if (!stripe)
+      for (const [dx, dz, r] of [
+        [0, 0, 1.5],
+        [-L / 2 + 1.4, 0, 1.3],
+        [L / 2 - 1.4, 0, 1.3],
+        [-L * 0.22, W * 0.2, 0.9],
+        [L * 0.2, -W * 0.24, 1.1],
+      ])
+        b.sphere(r, '#b39a63', cx + dx, 0.03, cz + dz, [1.35, 0.012 / r, 0.8], { mat: 'dirt' });
     if (sport === 'soccer') {
       rect(cx - L / 2, cz - W / 2, cx + L / 2, cz + W / 2);
       line(cx, cz - W / 2, cx, cz + W / 2);
@@ -255,23 +265,24 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     }
   }
 
-  // Sideline furniture. Rectangular fields: benches on the near side, fans on the
-  // far side. Baseball placed its own (dugouts along the baselines, stands behind
-  // the foul lines). opts.bare skips all of it (pro arenas build their own).
+  // Sideline furniture. It all stands on the far side (-z), so nothing gets between
+  // the match camera and the play: benches by the touchline, fans behind them, then
+  // the scoreboard. Baseball placed its own (dugouts along the baselines, stands
+  // behind the far foul line). opts.bare skips all of it (pro arenas build their own).
   let sbPos = info.scoreboardPos || null;
   if (!opts.bare && sport !== 'baseball') {
-    const sideZ = cz + W / 2 + 2.2;
-    const farZ = cz - W / 2 - 2.5;
+    const sideZ = cz - W / 2 - 1.9;
+    const farZ = sideZ - 2.6;
     const benchX = [cx - 4, cx + 4];
     const bt = up.benches || 0;
     for (const [i, bx] of benchX.entries()) {
       if (bt === 0)
         for (let k = 0; k < 3; k++)
-          lawnChair(b, bx - 1 + k, sideZ, Math.PI, ['#4cc9f0', '#f72585', '#ffd166'][k]);
-      else bench(b, bx, sideZ, Math.PI, bt >= 2 ? '#a7b0ba' : '#8d5a3b');
+          lawnChair(b, bx - 1 + k, sideZ, 0, ['#4cc9f0', '#f72585', '#ffd166'][k]);
+      else bench(b, bx, sideZ, 0, bt >= 2 ? '#a7b0ba' : '#8d5a3b');
       if (bt >= 3) {
-        b.box(2.4, 0.08, 1.2, i === 0 ? colors[0] : '#888888', bx, 1.8, sideZ - 0.1);
-        for (const dx of [-1.1, 1.1]) b.box(0.08, 1.8, 0.08, '#555', bx + dx, 0, sideZ + 0.4);
+        b.box(2.4, 0.08, 1.2, i === 0 ? colors[0] : '#888888', bx, 1.8, sideZ + 0.1);
+        for (const dx of [-1.1, 1.1]) b.box(0.08, 1.8, 0.08, '#555', bx + dx, 0, sideZ - 0.4);
       }
     }
     const st = up.seating || 0;
@@ -292,12 +303,12 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     if (!info.fanSpots.length)
       for (let k = 0; k < 12; k++) info.fanSpots.push({ x: cx - 8 + k * 1.4, z: farZ, y: 0, standing: true });
     const ct = up.concessions || 0;
-    const conX = cx + L / 2 + 3.5;
-    const conZ = sideZ + 1.5;
+    const conX = cx + L / 2 + 0.5;
+    const conZ = sideZ - 2.4;
     if (ct === 0) {
       b.box(0.8, 0.6, 0.5, '#3a86ff', conX, 0, conZ);
       b.box(0.82, 0.12, 0.52, '#ffffff', conX, 0.6, conZ);
-    } else if (ct === 1) lemonadeStand(b, conX, conZ, Math.PI);
+    } else if (ct === 1) lemonadeStand(b, conX, conZ, 0);
     else {
       b.box(3, 2.4, 2, ct >= 3 ? '#e76f51' : '#f4a261', conX, 0, conZ, { collide: true });
       b.box(3.4, 0.15, 2.4, '#ffffff', conX, 2.4, conZ, {
@@ -305,28 +316,29 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
       });
     }
     const at = up.announcer || 0;
-    const anX = cx - L / 2 - 3;
-    const anZ = sideZ + 1.2;
+    const anX = cx - L / 2 - 0.5;
+    const anZ = sideZ - 1.6;
     if (at === 1) b.cone(0.15, 0.4, '#ff006e', anX, 0.5, anZ, { rot: [0, 0, Math.PI / 2] });
     if (at >= 2)
       for (const dx of [-1, 1]) {
-        b.cyl(0.05, 0.05, 3, '#555', anX + dx * 6, 0, anZ);
-        b.box(0.5, 0.6, 0.4, '#222', anX + dx * 6, 3, anZ);
+        b.cyl(0.05, 0.05, 3, '#555', anX + 2 + dx * 1.6, 0, anZ);
+        b.box(0.5, 0.6, 0.4, '#222', anX + 2 + dx * 1.6, 3, anZ);
       }
     if (at >= 3) {
-      b.box(2.5, 1.2, 2, '#6c757d', anX, 2.2, anZ + 1);
-      for (const dx of [-1, 1]) b.box(0.15, 2.2, 0.15, '#555', anX + dx, 0, anZ + 1);
+      b.box(2.5, 1.2, 2, '#6c757d', anX, 2.2, anZ - 1);
+      for (const dx of [-1, 1]) b.box(0.15, 2.2, 0.15, '#555', anX + dx, 0, anZ - 1);
       b.box(2.2, 0.6, 0.06, '#bfe3ff', anX, 2.6, anZ);
     }
     info.sideZ = sideZ;
     info.farZ = farZ;
     info.benches = benchX.map((x) => ({ x, z: sideZ }));
     info.concessions = { x: conX, z: conZ };
-    sbPos = opts.farBoard ? { x: cx, z: farZ - 8, rot: 0 } : { x: cx, z: sideZ + 4.5, rot: Math.PI };
+    const deep = st >= 2 ? (st === 2 ? 3 : st === 3 ? 6 : 9) * 0.7 : 0;
+    sbPos = { x: cx, z: farZ - 2.4 - deep, rot: 0, lift: deep * 0.62 };
   }
   if (opts.bare) {
     info.fanSpots = info.fanSpots || [];
-    info.sideZ = info.sideZ ?? cz + W / 2 + 2.2;
+    info.sideZ = info.sideZ ?? cz - W / 2 - 1.9;
     info.farZ = info.farZ ?? cz - W / 2 - 2.5;
   }
 
@@ -335,11 +347,10 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
   // scoreboard (dynamic canvas)
   const sb = up.scoreboard || 0;
   let setScore = () => {};
-  // the board always faces the camera, which looks from +z (or -z before the home turns around)
-  if (sbPos && sport === 'baseball') sbPos = { ...sbPos, rot: opts.farBoard ? -0.35 : Math.PI + 0.35 };
   if (!opts.bare && sbPos) {
     const sbScale = [1.0, 1.3, 1.8, 2.6, 4][sb];
     const sbb = new Builder();
+    const lift = sbPos.lift || 0; // clears the top row of the stands
     const c = Math.cos(sbPos.rot);
     const s2 = Math.sin(sbPos.rot);
     const at = (dx) => [sbPos.x + dx * c, sbPos.z - dx * s2];
@@ -347,7 +358,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
       const [px, pz] = at(dx);
       sbb.box(
         sb === 0 ? 0.05 : 0.15,
-        sb === 0 ? 1.3 : 2 + sb * 0.8,
+        sb === 0 ? 1.3 : 2 + sb * 0.8 + lift,
         sb === 0 ? 0.05 : 0.15,
         sb === 0 ? '#8d5a3b' : '#444',
         px,
@@ -357,7 +368,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     }
     group.add(sbb.mesh());
     const made = scoreboardFace(sb, sbScale);
-    made.mesh.position.set(sbPos.x, sb === 0 ? 1.6 : 2 + sb * 0.8 + sbScale / 2, sbPos.z);
+    made.mesh.position.set(sbPos.x, (sb === 0 ? 1.6 : 2 + sb * 0.8 + sbScale / 2) + lift, sbPos.z);
     made.mesh.rotation.y = sbPos.rot;
     group.add(made.mesh);
     setScore = made.setScore;
@@ -420,10 +431,10 @@ export function scoreboardFace(sb, scale) {
  */
 function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts }) {
   const tier = up.goals || 0;
-  const hx = cx - 11.5;
+  const hx = cx - 14;
   const hz = cz;
-  const bd = 6.4; // base path
-  const R = opts.fenceR || 19; // outfield fence radius from home
+  const bd = 9; // base path
+  const R = opts.fenceR || 27; // outfield fence radius from home
   const dir = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
   const at = (deg, d, off = 0) => {
     const [ux, uz] = dir(deg);
@@ -563,7 +574,7 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
   ]) {
     const [x, z] = at(deg, 4.6, sd * 3.0);
     const yaw = (-deg * Math.PI) / 180;
-    if (dt >= 2) {
+    if (dt >= 2 && sd < 0) {
       b.add(BOX, '#6c757d', [x, 0.6, z], [0, yaw, 0], [4.2, 1.2, 0.25], null, 'concrete');
       const [bx2, bz2] = at(deg, 4.6, sd * 3.7);
       b.add(BOX, '#5b6168', [bx2, 0.6, bz2], [0, yaw, 0], [4.4, 1.2, 0.2], null, 'concrete');
@@ -597,8 +608,8 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
     info.dugouts.push({ x, z });
   }
   {
-    const [x, z] = at(45, 3.2, 2.2);
-    const [x2, z2] = at(45, 6.2, 2.2);
+    const [x, z] = at(-45, 3.2, -2.2);
+    const [x2, z2] = at(-45, 6.2, -2.2);
     info.benchLine = { x, z, dx: (x2 - x) / 3, dz: (z2 - z) / 3 };
   }
   info.benches = info.dugouts;
@@ -618,8 +629,8 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
         }
     };
     if (st === 1)
-      for (const deg of [45, -45])
-        for (let k = 0; k < 5; k++) {
+      for (const deg of [-45])
+        for (let k = 0; k < 10; k++) {
           const sd = deg > 0 ? 1 : -1;
           const [x, z] = at(deg, 3 + k * 1.6, sd * 5.6);
           lawnChair(
@@ -633,18 +644,18 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
         }
     if (st >= 2) {
       const rows = st === 2 ? 3 : st === 3 ? 5 : 7;
-      for (const deg of [45, -45]) addStand(deg, 1.5, st === 2 ? 6 : 10, 5.2, rows);
+      addStand(-45, 1.5, st === 2 ? 10 : 18, 5.2, rows);
     }
     if (!info.fanSpots.length)
-      for (const deg of [45, -45])
-        for (let k = 0; k < 6; k++) {
+      for (const deg of [-45])
+        for (let k = 0; k < 12; k++) {
           const [x, z] = at(deg, 3 + k * 1.3, (deg > 0 ? 1 : -1) * 5.2);
           info.fanSpots.push({ x, z, y: 0, standing: true });
         }
     // concessions + announcer behind home plate
     const ct = up.concessions || 0;
     const conX = hx - 6.5;
-    const conZ = hz + 4;
+    const conZ = hz - 6;
     if (ct === 0) {
       b.box(0.8, 0.6, 0.5, '#3a86ff', conX, 0, conZ);
       b.box(0.82, 0.12, 0.52, '#ffffff', conX, 0.6, conZ);
@@ -662,7 +673,7 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
       for (const dz of [-1, 1]) b.box(0.15, 2.2, 0.15, '#555', hx - 6, 0, hz - 3.5 + dz);
     } else if (an >= 1) b.cone(0.15, 0.4, '#ff006e', hx - 4.5, 0.5, hz - 2.6, { rot: [0, 0, Math.PI / 2] });
   }
-  info.sideZ = hz + 7;
+  info.sideZ = hz - 7;
   info.farZ = hz - 7;
   // corner flags = foul pole markers for low tiers
   const ft = up.flags || 0;
@@ -672,8 +683,8 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
       if (ft >= 1) b.cyl(0.05, 0.05, 1.4, '#ffd23f', x, 0, z);
       else b.box(0.45, 0.5, 0.25, '#e63946', x, 0, z);
     }
-  // Scoreboard out past center field, facing home plate.
-  info.scoreboardPos = { x: hx + R + 3.2, z: hz, rot: -Math.PI / 2 };
+  // Scoreboard past the wall in left-center, turned toward home and the camera.
+  info.scoreboardPos = { x: at(-27, R + 3)[0], z: at(-27, R + 3)[1], rot: -0.3 };
   info.outfieldR = R;
   void group;
   void rng;

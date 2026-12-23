@@ -10,7 +10,7 @@ export function buildLibrary() {
   const sc = base({ minX: -34, maxX: 34, minZ: -20, maxZ: 32 });
   const b = sc.b;
   const rng = mulberry32(11);
-  ground(sc, 0, 6, 100, 70);
+  ground(sc, 0, 6, 220, 110);
   const lib = makeArea(sc, {
     id: 'library',
     x: 0,
@@ -19,7 +19,7 @@ export function buildLibrary() {
     d: 30,
     wallH: 4.2,
     mode: 'cutaway',
-    ext: { color: '#c98b5e', mat: 'brick' },
+    ext: { color: '#eaa987', mat: 'brick' },
     int: { color: '#efe2cc', mat: 'paint' },
     floor: { color: '#a8774f', mat: 'wood' },
     doors: [{ side: 'S', at: 0, w: 3.2, glass: true, h: 3 }],
@@ -178,7 +178,11 @@ export function buildLibrary() {
   P.addSign(lib.contents, 'NON-FICTION', 4, 2.4, -3.8, 1.8, 0, { bg: '#457b9d', color: '#ffffff' });
   for (const sx of [-14, 14]) P.tree(b, sx, 22, 1.2, sx > 0 ? 0 : 2);
   b.box(2.4, 0.08, 10, '#cfcac0', 0, 0, 24, { mat: 'concrete' });
-  for (let k = 0; k < 4; k++) b.box(0.08, 0.8, 1.2, '#2f3238', 5 + k * 0.6, 0, 20, { mat: 'metal' });
+  // bike rack: a row of steel hoops
+  for (let k = 0; k < 4; k++) {
+    for (const dz of [-0.45, 0.45]) b.cyl(0.035, 0.035, 0.8, '#a9b4c2', 5 + k * 0.6, 0, 20 + dz, { mat: 'metal' });
+    b.box(0.07, 0.07, 0.97, '#a9b4c2', 5 + k * 0.6, 0.78, 20, { mat: 'metal' });
+  }
   act(sc, 'exit', 0, 28, 'Leave the library (Town Map)', {}, 2.6);
   sc.spawn = { x: 0, z: 25, rot: Math.PI };
   sc.grass.push(

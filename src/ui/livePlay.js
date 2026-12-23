@@ -4,9 +4,9 @@
 // keyboard / touch / controller input, the pause menu and "sim the rest".
 import { simGame } from '../game/league.js';
 import { RULES, createLive, resultOf, step } from '../game/play/index.js';
-import * as THREE from 'three';
 import { crowdCheer, sfx } from './audio.js';
 import { $, btn, h, modal, modalOpen } from './dom.js';
+import { playCamera } from './playCamera.js';
 
 const STEP = 1 / 60;
 
@@ -154,9 +154,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
   };
 
   // Rendering: copy the match onto the sprites each frame
-  const camAt = new THREE.Vector3(f.cx, 0, f.cz);
-  const radius = sport === 'basketball' ? 10 : sport === 'baseball' ? 12 : 10.5;
-  e.cinematic({ x: f.cx, z: f.cz }, radius, { height: radius * 0.6, spin: 0 });
+  const followPlay = playCamera(e, f, sport);
   let acc = 0;
   let lastOwner = null;
   let done = false;
@@ -197,34 +195,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
       }
     }
     syncSprites();
-    // camera: follow the play, leaning toward the kid you control
-    if (e.cine) {
-      const b = m.ball;
-      let fx = b.x;
-      let fz = b.z;
-      if (m.user) {
-        fx = b.x * 0.65 + m.user.x * 0.35;
-        fz = b.z * 0.65 + m.user.z * 0.35;
-      }
-      if (sport === 'baseball') {
-        // stay on the diamond, sliding out toward the ball
-        const { u, v } = m.frame;
-        const dx = fx - f.home.x;
-        const dz = fz - f.home.z;
-        const along = Math.max(4.5, Math.min(14, dx * u.x + dz * u.z));
-        const side = (dx * v.x + dz * v.z) * 0.6;
-        fx = f.home.x + u.x * along + v.x * side;
-        fz = f.home.z + u.z * along + v.z * side;
-      } else {
-        const mx = Math.max(0, f.L / 2 - radius * 0.75);
-        const mz = Math.max(0, f.W / 2 - radius * 0.35);
-        fx = Math.max(f.cx - mx, Math.min(f.cx + mx, fx));
-        fz = Math.max(f.cz - mz, Math.min(f.cz + mz, fz));
-      }
-      camAt.lerp(new THREE.Vector3(fx, 0, fz), Math.min(1, dt * 3));
-      e.cine.center.copy(camAt);
-      e.cine.look.set(camAt.x, 0.6, camAt.z);
-    }
+    followPlay(dt, m.ball, m.user);
     // HUD
     homeScore.textContent = m.score[0];
     awayScore.textContent = m.score[1];

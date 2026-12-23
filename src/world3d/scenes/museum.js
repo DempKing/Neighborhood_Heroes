@@ -11,7 +11,7 @@ import { PAL8 } from './school.js';
 export function buildMuseum() {
   const sc = base({ minX: -40, maxX: 40, minZ: -20, maxZ: 34 });
   const b = sc.b;
-  ground(sc, 0, 6, 110, 70);
+  ground(sc, 0, 6, 220, 110);
   const mus = makeArea(sc, {
     id: 'museum',
     x: 0,

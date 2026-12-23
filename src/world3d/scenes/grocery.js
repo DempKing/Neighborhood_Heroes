@@ -10,7 +10,7 @@ export function buildGrocery() {
   const sc = base({ minX: -28, maxX: 28, minZ: -18, maxZ: 36 });
   const b = sc.b;
   const rng = mulberry32(13);
-  ground(sc, 0, 10, 90, 80);
+  ground(sc, 0, 10, 220, 120);
   b.box(50, 0.06, 26, '#7d8192', 0, 0, 22, { mat: 'asphalt' });
   for (let k = 0; k < 9; k++) b.box(0.15, 0.065, 5, '#ffffff', -16 + k * 4, 0.005, 22, { mat: 'plain' });
   P.car(b, -10, 22, 0, '#2a9d8f');
@@ -49,7 +49,7 @@ export function buildGrocery() {
     mat: 'fabric',
     shade: (x) => (Math.floor((x + 0.5) * 30) % 2 ? '#ffffff' : null),
   });
-  P.addSign(sc.group, 'GRUB-N-GO', 0, 5.2, 8.25, 7, 0, { bg: '#e63946', color: '#fff', stroke: '#7a1020' });
+  P.addSign(sc.group, 'GRUB-N-GO', 0, 6.1, 8.35, 7, 0, { bg: '#e63946', color: '#fff', stroke: '#7a1020' });
   const candy = (r) => ['#ff006e', '#fb5607', '#ffbe0b', '#8338ec', '#3a86ff'][Math.floor(r() * 5)];
   const cereal = (r) => ['#f4a261', '#e9c46a', '#e63946', '#2a9d8f'][Math.floor(r() * 4)];
   P.groceryShelf(gb, -12, -6, 10, rng, candy);
