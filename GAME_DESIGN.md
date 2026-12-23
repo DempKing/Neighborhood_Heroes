@@ -5,7 +5,7 @@
 > _Working title. Alternates: "Lemonade to League", "Recess Moguls", "Kid Commissioner"._
 
 **Platform:** Steam (Windows first; Steam Deck verified target; Mac/Linux later)
-**Genre:** 2D (3/4 top-down) open-world life sim + sports team management
+**Genre:** 3D side-scrolling open-world life sim + sports team management
 **Art style:** Stylized cartoon, high fidelity (Pixar / _Fortnite_ / _Sackboy_ territory: soft lighting, chunky proportions, expressive faces)
 **Rating target:** ESRB E10+ / PEGI 7. Mischief is cartoony and always has consequences.
 **Player fantasy:** _"I'm 8 years old and I'm building a sports dynasty out of my parents' backyard."_

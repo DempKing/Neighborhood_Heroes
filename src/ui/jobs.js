@@ -445,6 +445,7 @@ export function startMowing(game, rentedDads) {
   mower.box(0.05, 0.05, 0.6, '#555', 0.25, 0.6, 0.35, { rot: [0.9, 0, 0] });
   const mowerMesh = mower.mesh();
   e.player.root.add(mowerMesh);
+  e.setViewCenter(e.w / 2, e.h * 0.38); // keeps the whole lawn above the job panel
   e.teleport(lawn.x - lawn.w / 2 + 0.5, lawn.z, Math.PI / 2);
   let cutN = 0;
   let acc = 0;
@@ -506,6 +507,7 @@ export function startMowing(game, rentedDads) {
     game.activity = null;
     e.extraUpdaters.delete(updater);
     mowerMesh.removeFromParent();
+    e.setViewCenter(null);
     grass.removeFromParent();
     game.mode = 'free';
     clear($('#panel'));

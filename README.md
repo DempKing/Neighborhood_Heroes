@@ -1,6 +1,6 @@
 # ⚽ Neighborhood Heroes (working title)
 
-A hand-drawn 2D cartoon life sim and sports team management game, seen from a 3/4 top-down view. You're a 3rd grader starting a sports team: you recruit kids from around town, earn money for shirts and the league fee, keep your grades up, and take a backyard team all the way to the championship.
+A 3D side-scrolling cartoon life sim and sports team management game. You're a 3rd grader starting a sports team: you recruit kids from around town, earn money for shirts and the league fee, keep your grades up, and take a backyard team all the way to the championship.
 
 The full design is in [`GAME_DESIGN.md`](GAME_DESIGN.md). This repository holds a **playable build** of it.
 
@@ -92,7 +92,7 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 - **The ringer scandal:** a shady kid offers to "fix" an older kid's paperwork. Every game they play risks getting caught, which brings forfeited wins, playing one kid short for the rest of the season, a **3-year playoff ban**, a fine and grounding. A second offense gets your team expelled.
 - **Growing up:** every school year everyone moves up a grade. Stats follow each kid's growth curve (Phenom, Late Bloomer, Early Peaker, Dud, Morale Machine, and so on), kids get taller, and your team moves up to the next grade's league with your class.
 
-**Presentation:** cozy pixel art. The world is drawn at a low art resolution (about 24 pixels per meter) and scaled up with hard pixel edges, with 1-pixel ink outlines, pixel textures (planks, bricks, roof tiles, paving, water), a warm palette, and paper-style UI panels in a pixel font. Characters, trees, house and apartment fronts, street props and portraits are hand-built pixel art drawn in code (`src/world2d/pixel/`): every kid, grown-up and creator option is drawn pixel by pixel in front, back and side views with a walk cycle, lit from the top-left with hue-shifted color ramps and colored outlines. Streets are one-sided: houses line the far side and a waterfront promenade runs along the near side. Buildings show their full exterior and roof until you walk in. At school only the room you're in is drawn, against a dark backdrop. Doors swing open as you approach. Arriving at a location fades in with a broadcast-style banner. There are three graphics levels (Phone → Settings → Graphics), auto-picked for your GPU.
+**Presentation:** bright, toy-like 3D. You walk along each street with a side-on camera that follows you and looks a little ahead, with houses along the far side, a waterfront promenade on the near side, and a skyline that slides by behind. Walk through a front door and the building opens up like a dollhouse: the roof and the walls between you and the camera are cut away. The sun moves through the day, windows and street lamps light up at night, and every kid, grown-up and creator option is a 3D character with its own face, hair and clothes. Matches use a low camera by the sideline that follows the ball. Menus are clean, rounded panels in Fredoka and Nunito. There are three graphics levels (Phone → Settings → Graphics); the game picks a lighter one by itself if your computer can't keep up.
 
 **Steam-ready:** an Electron shell with the steamworks.js bridge, 21 achievements (also in `steam/achievements.csv`), `steam/app_build.vdf`, autosave and save export/import.
 
@@ -102,12 +102,12 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 - Facility tiers beyond the backyard and basement: offices, buying land, building a stadium.
 - Running more than one sport's team at once.
 - Unique hand-written dialogue per kid, music, and voice acting. Dialogue is currently written per personality.
-- Production art. Characters (painted faces, sculpted bodies, 30 hair styles grown from the head shape, real caps/beanies/bucket hats, 11 tops and 7 bottoms), buildings and props are all built procedurally in code. They use PBR materials with procedural textures, an HDR sky and environment lighting, soft shadows, ambient occlusion, bloom and color grading. A commercial release would swap in artist-modeled assets on top of the same data.
+- Production art. Characters, buildings and props are built in code from simple shapes with procedural textures. A commercial release could swap in artist-made models on top of the same data.
 - Teen appearances change in height and proportions only. There are no new outfits yet.
 
 ## Engine note
 
-The design doc recommends Unity. This build uses a **2D canvas renderer + Electron** instead, because it can be built and tested from this repository and it uses the same Steam pipeline as French Fried. Maps are described as simple shapes that the renderer draws flat-shaded with ink outlines in the 3/4 view (cached in tiles); trees and bushes are painted 2D pieces, and every character is a sprite drawn from its character sheet (front and back views, walk cycle). All game rules are plain JavaScript in `src/game/`, separate from rendering, so they could be ported if you move engines.
+The design doc recommends Unity. This build uses **three.js (WebGL) + Electron** instead, because it can be built and tested from this repository and it uses the same Steam pipeline as French Fried. Places are described as simple shapes (`src/world3d/build.js`) that are merged into a few meshes per scene, and characters are skinned meshes assembled from their look. All game rules are plain JavaScript in `src/game/`, separate from rendering, so they could be ported if you move engines.
 
 ## Layout
 
@@ -115,7 +115,7 @@ The design doc recommends Unity. This build uses a **2D canvas renderer + Electr
 data/kids.json           216 kids (generated by tools/generate_kids.py, fixed seed)
 src/data/                world data, dialogue, quiz banks
 src/game/                simulation: time, routines, stats, social, economy, school, team, league, sim, clock
-src/world2d/             2D engine, shape projector, painted props, sprites, fields, locations
+src/world3d/             3D engine, camera, sky, characters, props, fields, locations
 src/ui/                  game controller, HUD, map, phone, talk, classroom, minigames, tryouts, matches, jobs
 src/dev/                 dev-only pages for screenshots (gallery, scenes)
 tests/logic.test.mjs     simulation unit tests (npm test)

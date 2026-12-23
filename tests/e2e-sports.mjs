@@ -4,6 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { drawLess } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'test-screens');
@@ -29,6 +30,7 @@ async function open(options, init) {
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   if (init) await page.addInitScript(init);
   await page.goto(url);
+  await drawLess(page);
   await page.waitForTimeout(1000);
   await page.click('text=New Game');
   await page.waitForSelector('input[placeholder="Your name"]');

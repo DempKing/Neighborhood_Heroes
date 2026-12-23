@@ -4,6 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { drawLess } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'test-screens');
@@ -41,6 +42,7 @@ const frames = (n = 3) =>
   );
 
 await page.goto(pathToFileURL(path.join(root, 'dist/index.html')).href);
+await drawLess(page);
 await shot('01-title', 1500);
 await page.click('text=New Game');
 await shot('02-creator', 1200);

@@ -49,12 +49,7 @@ export function settingsTab(game, root, redraw, close) {
         {
           class: `chip ${eng.quality === id ? 'sel' : ''}`,
           onclick: () => {
-            eng.setQuality(id, true);
-            try {
-              localStorage.setItem('bl-quality-locked', '1');
-            } catch {
-              /* optional */
-            }
+            eng.setQuality(id);
             redraw();
           },
         },
@@ -129,22 +124,18 @@ export function settingsTab(game, root, redraw, close) {
         h(
           'div',
           {},
-          'WASD / Arrows or click / tap the ground: walk (Shift = run) · Click a kid or a spot to walk over and use it · E / Space: talk & interact · M: map · Tab: phone · I: backpack · Z: wait · Esc: close',
+          'WASD / Arrows or click / tap the ground: walk (Shift = run) · Click a kid or a spot to walk over and use it · E: talk & interact · Space: jump · M: map · Tab: phone · I: backpack · Z: wait · Esc: close',
         ),
-        h('div', {}, 'Drag: look around · Wheel: zoom · Q/R: rotate camera'),
+        h('div', {}, 'The camera follows you along the street · Mouse wheel: zoom'),
         h('b', { style: { display: 'block', marginTop: '8px' } }, '🎮 Controller'),
         h(
           'div',
           {},
-          'Left stick: walk (RT to run) · Right stick: camera · A: talk / select · B: back · X: clutch · Y: map · Start: phone · LB/RB: turn camera, switch tabs, throw papers',
+          'Left stick: walk (RT to run) · A: talk / select · B: back · X: jump, clutch moments · Y: map · Start: phone · LB/RB: switch tabs, throw papers',
         ),
         h('div', {}, 'In menus the d-pad or left stick moves the highlight and A presses it.'),
         h('b', { style: { display: 'block', marginTop: '8px' } }, '👆 Touch'),
-        h(
-          'div',
-          {},
-          'Drag the left side to walk (push to the edge to run) · Tap ✋ to talk · Drag the right side to look · Pinch to zoom',
-        ),
+        h('div', {}, 'Drag the left side to walk (push to the edge to run) · Tap ✋ to talk · Pinch to zoom'),
         h(
           'div',
           { class: 'field-row', style: { marginTop: '6px' } },

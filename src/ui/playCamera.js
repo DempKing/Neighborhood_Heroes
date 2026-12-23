@@ -15,7 +15,8 @@ const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi
 
 /**
  * Starts the camera on a field. Call update(dt, ball, kid) every frame, where
- * ball and kid (optional) are { x, z } and ball may carry a vx speed.
+ * ball and kid (optional) are { x, z } and ball may carry a vx speed. hold keeps a
+ * baseball shot on the batter and pitcher.
  */
 export function playCamera(engine, f, sport) {
   const shot = SHOT[sport] || SHOT.soccer;
@@ -30,7 +31,7 @@ export function playCamera(engine, f, sport) {
     engine.cine.look.set(at.x, shot.eye, at.z);
   };
   place();
-  return (dt, ball, kid = null) => {
+  return (dt, ball, kid = null, hold = false) => {
     if (!engine.cine) return;
     const vx = ball.vx ?? (last == null || dt <= 0 ? 0 : (ball.x - last) / dt);
     last = ball.x;
@@ -41,7 +42,7 @@ export function playCamera(engine, f, sport) {
     if (sport === 'baseball') {
       // hold on the batter and pitcher until the ball is hit out of the infield
       const out = Math.hypot(ball.x - f.home.x, ball.z - f.home.z);
-      if (out < 9.5 && Math.abs(ball.z - f.home.z) < 2.5) {
+      if (hold || (out < 9.5 && Math.abs(ball.z - f.home.z) < 2.5)) {
         x = start.x;
         z = start.z;
         speed = 2.5;

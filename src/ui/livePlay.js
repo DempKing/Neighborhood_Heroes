@@ -275,7 +275,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
       }
     }
     syncSprites();
-    followPlay(dt, m.ball, m.user);
+    followPlay(dt, m.ball, m.user, ['pitch', 'between'].includes(m.s.phase));
     // HUD
     setText(homeScore, m.score[0]);
     setText(awayScore, m.score[1]);
