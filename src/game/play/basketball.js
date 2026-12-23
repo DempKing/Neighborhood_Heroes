@@ -2,14 +2,19 @@
 // steals, blocks, rebounds, inbounds after scores and out of bounds, reach-in
 // fouls, a shot clock and four quarters.
 import {
+  aimOf,
+  assisted,
   carry,
   clamp,
+  controlReceiver,
+  defendWith,
   dirOf,
   dist,
   face,
   fmtClock,
   give,
   go,
+  keepPress,
   lead,
   lob,
   moveActors,
@@ -26,11 +31,24 @@ import {
 const QUARTER = 75; // real seconds per quarter
 const SHOT_CLOCK = 20;
 const RIM_Y = 2.35;
+const SHOT_TIME = 0.8; // the shot meter, in seconds
+const SWEET = 0.5; // the perfect moment to let go, near the top of the jump
 const SPOTS = { PG: [6.2, 0], SG: [4.8, -3.3], SF: [4.8, 3.3], PF: [2.4, -2.3], C: [1.4, 1.7] };
 
 const rimX = (m, side) => m.f.cx + dirOf(side) * (m.f.L / 2 - 1.15);
 
 export const basketballRules = {
+  /** What the two action buttons do right now (null hides a button). */
+  labels(m) {
+    const S = m.s;
+    const u = m.user;
+    if (S.phase === 'inbound' && S.inbound && S.inbound.taker === u) return { pass: 'PASS', shoot: null };
+    if (m.ball.owner === u) return { pass: 'PASS', shoot: u.ai.shot ? 'LET GO' : 'SHOOT' };
+    if (incoming(m, u)) return { pass: 'PASS', shoot: 'SHOOT' };
+    const c = m.ball.owner;
+    const near = c && u && c.side !== u.side && !c.ai.shot && dist(u, c) <= 1.15;
+    return { pass: 'SWITCH', shoot: near ? 'STEAL' : 'JUMP' };
+  },
   progress: (m) => Math.min(1, ((Math.min(4, m.s.q) - 1) * QUARTER + m.s.clock) / (4 * QUARTER)),
   init(m) {
     const { f } = m;
@@ -122,6 +140,7 @@ export const basketballRules = {
     else {
       flight(m);
       pickups(m);
+      keepInBounds(m);
       checkOut(m);
     }
     m.hint = hintFor(m);
@@ -225,6 +244,7 @@ function sideOut(m, side, x, baseline = false) {
   S.off = side;
   S.flight = null;
   S.shotClock = SHOT_CLOCK;
+  m.tags.clear();
   for (const a of m.actors) a.ai.shot = null;
   if (taker) give(m, taker);
   if (m.userSide === side && taker) m.user = taker;
@@ -280,20 +300,25 @@ function pass(m, a, t) {
   face(a, p.x, p.z);
   S.pass = { from: a, to: t, side: a.side };
   t.ai.receive = time + 0.4;
+  if (m.userSide === a.side && a === m.user) controlReceiver(m, t);
 }
 
-/** Starts a jump shot. Released at the top by a second press (or by itself, late). */
+/** Starts a jump shot. You let go of the button near the top (after a quick tap: press again). */
 function startShot(m, a, user = false) {
   if (a.ai.shot || a.y > 0) return;
-  a.ai.shot = { t: 0, user, release: user ? null : 0.62 + (m.rng() - 0.5) * (0.5 - stat(a, 'IQ') / 300) };
-  a.vy = 4.4;
+  a.ai.shot = {
+    t: 0,
+    user,
+    release: user ? null : SWEET - 0.06 + (m.rng() - 0.5) * (0.5 - stat(a, 'IQ') / 300),
+  };
+  a.vy = 5.2;
   a.y = 0.01;
   stop(a);
   face(a, rimX(m, a.side), m.f.cz);
   // defenders nearby jump to contest
   for (const o of m.team(other(a.side))) {
     if (o === m.user && m.userSide) continue;
-    if (dist(o, a) < 1.5 && o.y === 0 && m.rng() < 0.7) {
+    if (dist(o, a) < 1.5 && o.y === 0 && m.rng() < 0.3) {
       o.vy = 3.6 + stat(o, 'HGT') / 60;
       o.y = 0.01;
     }
@@ -309,9 +334,12 @@ function shots(m, dt) {
       a.ai.shot = null;
       continue;
     }
-    m.meter = a === m.user && m.userSide ? { v: Math.min(1, sh.t / 1.0), zone: [0.55, 0.8] } : m.meter;
+    m.meter =
+      a === m.user && m.userSide
+        ? { v: Math.min(1, sh.t / SHOT_TIME), zone: [(SWEET - 0.09) / SHOT_TIME, (SWEET + 0.09) / SHOT_TIME] }
+        : m.meter;
     if (sh.release != null && sh.t >= sh.release) release(m, a);
-    else if (sh.t >= 1.0) release(m, a);
+    else if (sh.t >= SHOT_TIME) release(m, a);
   }
   if (!m.actors.some((a) => a.ai.shot && a === m.user)) m.meter = null;
 }
@@ -327,7 +355,13 @@ function release(m, a) {
   const three = dRim > 4.5 || (Math.abs(a.z - f.cz) >= 4.15 && dRim > 3.5);
   let base = dRim < 1.3 ? 0.74 : dRim < 3 ? 0.5 : dRim < 4.6 ? 0.42 : dRim < 6.5 ? 0.32 : 0.1;
   const skill = 0.72 + ((stat(a, 'ACC') + stat(a, 'CLU') * 0.5) / 150) * 0.56;
-  const q = clamp(1 - Math.abs(sh.t - 0.68) / 0.34, 0, 1);
+  // anywhere in the green is a good release; layups are forgiving
+  const off = Math.max(0, Math.abs(sh.t - SWEET) - (sh.user ? 0.05 : 0));
+  const q = Math.max(clamp(1 - off / 0.34, 0, 1), dRim < 1.3 ? 0.7 : 0);
+  if (sh.user && dRim >= 1.3) {
+    const early = sh.t < SWEET;
+    m.say(off < 0.05 ? 'PERFECT!' : off < 0.13 ? 'GOOD' : early ? 'TOO EARLY' : 'TOO LATE', 0.6);
+  }
   base *= skill * (0.45 + 0.65 * q);
   // contested?
   const def = nearest(m.team(other(a.side)), a.x, a.z);
@@ -473,40 +507,80 @@ function steal(m, a, c) {
   } else a.stun = 0.35;
 }
 
+/** Is a teammate's pass on its way to this kid? */
+const incoming = (m, a) => !m.ball.owner && !!m.s.pass && m.s.pass.to === a;
+/** Who your pass would go to right now. */
+const passMate = (m, u) => passTarget(m, u, aimOf(m, u));
+
 function handleUser(m, dt, acts) {
-  const u = m.user;
-  if (!u || !m.userSide) return;
+  if (!m.user || !m.userSide) return;
   const S = m.s;
   const b = m.ball;
-  const stick = Math.hypot(m.input.mx, m.input.mz) > 0.3 ? { x: m.input.mx, z: m.input.mz } : null;
   for (const act of acts) {
-    if (S.phase === 'inbound') {
-      if (S.inbound && S.inbound.taker === u && S.inbound.ready && act === 'pass') inboundPass(m, u, stick);
-      else if (act === 'pass' && (!S.inbound || S.inbound.taker !== u)) switchUser(m);
-      continue;
-    }
-    if (b.owner === u) {
+    const u = m.user; // a pass or a switch hands you somebody else mid-loop
+    if (act === 'shoot-up') {
+      // letting go shoots; after a quick tap you get to press again instead
+      if (b.owner === u && u.ai.shot && u.ai.shot.t > 0.18) release(m, u);
+    } else if (S.phase === 'inbound') {
+      if (S.inbound.taker !== u) {
+        if (act === 'pass' || act === 'switch') switchUser(m);
+      } else if (act === 'pass') {
+        if (S.inbound.ready) inboundPass(m, u, aimOf(m, u));
+        else keepPress(m, act, 1.5);
+      }
+    } else if (b.owner === u) {
       if (u.ai.shot) {
         if (act === 'shoot' && u.ai.shot.t > 0.08) release(m, u);
       } else if (act === 'pass') {
-        const t = passTarget(m, u, stick || { x: dirOf(u.side), z: 0 });
+        const t = passMate(m, u);
         if (t) pass(m, u, t);
-      } else if (act === 'shoot') startShot(m, u, true);
-    } else if (act === 'shoot') {
-      const c = b.owner && b.owner.side !== u.side ? b.owner : null;
-      if (c && (c.ai.shot || dist(u, c) > 1.15) && u.y === 0) {
-        u.vy = 3.8 + stat(u, 'HGT') / 60; // jump to block / rebound
-        u.y = 0.01;
-      } else if (c) steal(m, u, c);
-      else if (u.y === 0) {
-        u.vy = 3.8 + stat(u, 'HGT') / 60;
-        u.y = 0.01;
+      } else if (act === 'shoot') {
+        if (u.y > 0) keepPress(m, act);
+        else startShot(m, u, true);
       }
-    } else if (act === 'pass') switchUser(m);
+    } else if (incoming(m, u) && (act === 'pass' || act === 'shoot')) {
+      keepPress(m, act, 0.8); // catch and shoot, or a quick touch pass
+    } else if (act === 'pass' || act === 'switch') switchUser(m);
+    else if (act === 'shoot') defend(m, u);
   }
-  if (S.phase === 'inbound' && S.inbound && S.inbound.taker === u) return;
-  if (u.ai.shot) return;
-  if (u.stun <= 0) steerUser(m, u, b.owner === u ? 0.9 : 1);
+  const u = m.user;
+  m.tags.clear();
+  if (b.owner === u && !u.ai.shot) {
+    const t = passMate(m, u);
+    if (t) m.tags.set(t, '🎯');
+  }
+  if (S.phase === 'inbound' && S.inbound.taker === u) return;
+  if (u.ai.shot || u.stun > 0) return;
+  if (incoming(m, u) && assisted(m, u)) {
+    go(u, b.x + b.vx * 0.15, b.z + b.vz * 0.15, 1.2);
+    return;
+  }
+  steerUser(m, u, b.owner === u ? 0.9 : 1);
+}
+
+/** Without the ball: reach in when you're right on the dribbler, otherwise jump (block, rebound). */
+function defend(m, u) {
+  if (u.stun > 0 || u.y > 0) {
+    keepPress(m, 'shoot');
+    return;
+  }
+  const c = m.ball.owner;
+  if (c && c.side !== u.side && !c.ai.shot && dist(u, c) <= 1.15) {
+    if (u.cool > 0) keepPress(m, 'shoot');
+    else steal(m, u, c);
+    return;
+  }
+  u.vy = 3.8 + stat(u, 'HGT') / 60;
+  u.y = 0.01;
+}
+
+/** You can't dribble over the line by accident: only a sprint carries the ball out. */
+function keepInBounds(m) {
+  const a = m.ball.owner;
+  if (!a || a !== m.user || !m.userSide || a.sprint) return;
+  const { f } = m;
+  a.x = clamp(a.x, f.cx - f.L / 2 + 0.1, f.cx + f.L / 2 - 0.1);
+  a.z = clamp(a.z, f.cz - f.W / 2 + 0.1, f.cz + f.W / 2 - 0.1);
 }
 
 // AI
@@ -667,6 +741,8 @@ function pickups(m) {
   give(m, a);
   a.ai.receive = 0;
   if (m.userSide === a.side) m.user = a;
+  else if (S.had !== a.side) defendWith(m, a);
+  S.had = a.side;
 }
 
 function checkOut(m) {
@@ -690,10 +766,11 @@ function hintFor(m) {
   const u = m.user;
   if (!u) return '';
   if (S.phase === 'inbound' && S.inbound && S.inbound.taker === u)
-    return 'Inbound: aim with the stick, E to pass';
+    return 'Inbound: aim with {move}, {pass} to pass to 🎯';
   if (m.ball.owner === u) {
-    if (u.ai.shot) return 'Press Space again at the top of your jump (green zone) to shoot!';
-    return 'E pass · Space shoot (press again to release) · Shift sprint';
+    if (u.ai.shot) return 'Let go in the green!';
+    return 'Hold {shoot}, let go in the green to shoot · {pass} pass to 🎯 · {sprint} sprint';
   }
-  return 'Space steal / jump to block · E switch player · Shift sprint';
+  if (incoming(m, u)) return 'Here it comes! Press {shoot} or {pass} now to catch and shoot, or pass it on';
+  return '{shoot} steal / jump to block or rebound · {pass} switch player · {sprint} sprint';
 }

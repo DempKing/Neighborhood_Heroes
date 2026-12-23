@@ -16,7 +16,7 @@ npm run build          # -> dist/index.html (one self-contained file, works offl
 open dist/index.html   # or: npm run dev (serves it on localhost:8090)
 npm run electron       # desktop window (the Steam build)
 npm test               # simulation unit tests
-node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs for touch + controller)
+node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs for touch + controller, e2e-sports.mjs for match controls)
 ```
 
 **Controls** (it plays with any of these, and switches as soon as you use one):
@@ -24,7 +24,13 @@ node tests/e2e.mjs     # browser playthroughs (also e2e-jobs.mjs, e2e-input.mjs 
 - **Keyboard & mouse:** WASD or arrows to walk (Shift to run), or click the ground to walk there (click a kid, door or counter to walk over and use it). **E** to talk and interact. **M** for the town map. **Tab** for your phone (a home screen of apps: Team, League, Social, Bank, School, Maps and more). **I** opens your backpack. **Z** passes time, including skipping to your next game. Drag the mouse or use Q/R to turn the camera, and the mouse wheel to zoom. **Esc** closes windows.
 - **Touch (phones & tablets):** drag anywhere on the left side for a thumbstick (push it to the edge to run), tap the ✋ button to talk or interact, drag the right side to look around, tap the ground to walk there, pinch to zoom. The paper route gets big throw buttons. Settings → Controls can force touch controls on or off.
 - **Controller:** left stick to walk (RT to run), right stick for the camera, **A** talk / select, **B** back, **X** clutch moments, **Y** map, **Start** phone, **LB/RB** turn the camera, switch phone apps and throw papers. Every menu works with the d-pad: it moves a highlight and A presses it.
-- **On game day** you play the match yourself: move with WASD / arrows / the stick, **Shift** (RT, or push the touch stick to the edge) to sprint, **E** (A) to pass or switch to the teammate nearest the ball, **Space** (X) to shoot, tackle, steal, pull a flag, pitch or swing, **Esc** (B) to pause. Touch screens get Pass, Shoot and Sprint buttons. You can still choose to just watch a simulated game, or sim the rest of a game from the pause menu.
+- **On game day** you play the match yourself. The controls for your sport come up before your first game, and they're always in the pause menu.
+  - **Everywhere:** move with WASD / arrows / the stick, **Shift** (RT, or push the touch stick well past its ring) to sprint, **E** (A) to pass, or to switch player without the ball, **Q** (Y, LB, RB) also switches, **Esc** (Start) to pause. A button pressed a moment too early still counts. After a pass you control the receiver, who runs onto the ball by themselves until you steer.
+  - **Soccer:** hold **Space** (X) for power and let go to shoot, up / down picks the corner. Without the ball it tackles.
+  - **Basketball:** hold **Space** and let go in the green to shoot. Without the ball it steals or jumps.
+  - **Flag football:** **Space** snaps, **1-6** (or a tap on the kid's button) throws to that receiver, **E** throws to the 🎯 kid, **Space** hands off, jukes, or pulls a flag.
+  - **Baseball:** hold **Space** and let go in the green to pitch, press it to swing. In the field, steer the fielder and hold toward a base with **Space** to throw there. On the bases, **E** sends the runners and **Space** holds them.
+  - Touch screens get two big buttons that always say what they do. You can still choose to just watch a simulated game, or sim the rest of a game from the pause menu.
 
 ## What's in this build
 

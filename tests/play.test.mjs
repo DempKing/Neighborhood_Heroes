@@ -127,3 +127,239 @@ test('live play: your own kid starts as the one you control', () => {
     assert.ok(m.user && m.user.side === 'home', `${sport}: you control one of your own kids`);
   }
 });
+
+// Controls: what a button press does, on both sides of a turned diamond too.
+const DT = 1 / 60;
+function userMatch(sport, side = 'home', f = fieldFor(sport), seed = 5) {
+  return createLive({
+    sport,
+    f,
+    sides: sidesFor(sport),
+    playerSide: side,
+    userSide: side,
+    seed,
+    rules: RULES[sport],
+  });
+}
+/** Steps until `done(m)` or the time runs out; returns whether it happened. */
+function runUntil(m, done, seconds = 30, each = () => {}) {
+  for (let t = 0; t < seconds && !m.over; t += DT) {
+    each(m);
+    step(m, DT);
+    if (done(m)) return true;
+  }
+  return false;
+}
+/** Open play with the ball at your kid's feet and the other team parked far away. */
+function withBall(sport) {
+  const m = userMatch(sport);
+  m.s.phase = 'live';
+  m.s.restart = null;
+  const u = m.team('home').find((a) => a.pos !== 'GK' && a.pos !== 'C');
+  m.user = m.ball.owner = m.ball.last = u;
+  Object.assign(u, { x: m.f.cx + 2, z: m.f.cz, rot: Math.PI / 2 });
+  for (const a of m.team('away'))
+    if (a.pos !== 'GK') Object.assign(a, { x: m.f.cx - m.f.L / 2 + 1, stun: 99 });
+  return m;
+}
+const press = (m, act) => {
+  m.input[act] = true;
+  m.actions.push(act);
+};
+const letGo = (m, act) => {
+  m.input[act] = false;
+  m.actions.push(`${act}-up`);
+};
+
+test('controls: the kid you steer gets going and turns around quickly', () => {
+  for (const sport of ['soccer', 'basketball']) {
+    const m = withBall(sport);
+    m.input.mx = 1;
+    for (let i = 0; i < 9; i++) step(m, DT); // 0.15 s
+    assert.ok(m.user.vx > 0.8 * 0.9 * m.user.speed, `${sport}: near full speed, ${m.user.vx}`);
+    m.input.mx = -1;
+    for (let i = 0; i < 12; i++) step(m, DT);
+    assert.ok(m.user.vx < -1.5, `${sport}: turned around, ${m.user.vx}`);
+  }
+});
+
+test('controls: passing hands you the receiver, who runs onto the ball by themselves', () => {
+  for (const sport of ['soccer', 'basketball']) {
+    const m = withBall(sport);
+    const from = m.user;
+    m.input.mx = -1;
+    m.actions.push('pass');
+    step(m, DT);
+    assert.notEqual(m.user, from, `${sport}: control moved with the pass`);
+    const to = m.user;
+    assert.ok(
+      runUntil(m, () => m.ball.owner === to, 4),
+      `${sport}: they got it`,
+    );
+  }
+});
+
+test('controls: soccer shots charge while held and go when you let go', () => {
+  const speed = (hold) => {
+    const m = withBall('soccer');
+    press(m, 'shoot');
+    for (let i = 0; i < hold; i++) step(m, DT);
+    if (hold > 1) assert.equal(m.ball.owner, m.user, 'still has it while charging');
+    letGo(m, 'shoot');
+    step(m, DT);
+    assert.equal(m.ball.owner, null, 'shot on release');
+    return Math.hypot(m.ball.vx, m.ball.vz);
+  };
+  assert.ok(speed(36) > speed(1) + 1.5, 'a held shot is harder than a tap');
+});
+
+test('controls: letting go in the green beats a rushed basketball shot', () => {
+  const makes = (hold) => {
+    let made = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const m = withBall('basketball');
+      for (let i = 0; i < seed; i++) m.rng();
+      m.user.x = m.f.cx + m.f.L / 2 - 4;
+      press(m, 'shoot');
+      for (let i = 0; i < hold; i++) step(m, DT);
+      letGo(m, 'shoot');
+      step(m, DT);
+      if (m.s.flight?.made) made++;
+    }
+    return made;
+  };
+  assert.ok(makes(30) > makes(13) * 1.2);
+});
+
+test('controls: a button pressed a moment too early still counts', () => {
+  const m = userMatch('soccer');
+  m.actions.push('pass'); // before the kickoff is ready
+  assert.ok(
+    runUntil(m, () => m.s.phase === 'live', 1.6),
+    'kicked off',
+  );
+  const b = withBall('basketball');
+  b.actions.push('pass');
+  step(b, DT);
+  press(b, 'shoot'); // ball still in the air
+  assert.ok(
+    runUntil(b, () => b.user.ai.shot, 1.5),
+    'catch and shoot',
+  );
+});
+
+test('controls: the football numbers throw to that receiver, and the snap waits for the line-up', () => {
+  const m = userMatch('football');
+  m.actions.push('shoot');
+  assert.ok(
+    runUntil(m, () => m.targets, 12),
+    'snapped',
+  );
+  assert.ok(m.actors.every((a) => !a.ai.spot || Math.hypot(a.x - a.ai.spot.x, a.z - a.ai.spot.z) < 0.8));
+  const t = m.targets[2];
+  m.actions.push(`throw:${t.n}`);
+  step(m, DT);
+  assert.equal(m.s.play.pass.to, t.a);
+  assert.equal(m.user, t.a);
+});
+
+test('controls: baseball fielders can be steered and throw to the base you hold toward', () => {
+  // the backyard diamond is turned around: right on the stick is still right on the screen
+  const flip = (f) => {
+    const r = (p) => ({ x: -p.x, z: -p.z });
+    return { ...f, home: r(f.home), bases: f.bases.map(r), mound: r(f.mound) };
+  };
+  for (const f of [fieldFor('baseball'), flip(fieldFor('baseball'))]) {
+    let steered = false;
+    const thrown = new Set();
+    for (let seed = 1; seed < 40 && thrown.size < 3; seed++) {
+      const m = userMatch('baseball', 'home', f, seed);
+      const want = 1 + (seed % 3);
+      const mid = { x: (f.home.x + f.bases[1].x) / 2, z: (f.home.z + f.bases[1].z) / 2 };
+      const base = f.bases[want - 1];
+      let asked = false;
+      runUntil(
+        m,
+        () => m.s.phase === 'inplay' && m.s.play.throwing && asked,
+        60,
+        () => {
+          const S = m.s;
+          m.input.mx = m.input.mz = 0;
+          asked = false;
+          if (S.phase === 'pitch' && S.pitch.state === 'ready') m.actions.push('shoot');
+          else if (S.phase === 'pitch' && S.pitch.state === 'windup' && S.pitch.meter > 0.75)
+            m.actions.push('shoot');
+          else if (S.phase === 'inplay' && m.ball.owner && S.play.holder === m.ball.owner) {
+            m.input.mx = base.x - mid.x;
+            m.input.mz = base.z - mid.z;
+            m.actions.push('shoot');
+            asked = true;
+          } else if (S.phase === 'inplay' && !m.ball.owner && !S.play.throwing) {
+            assert.equal(m.user, S.play.fielder);
+            steered = true;
+          }
+        },
+      );
+      if (asked && m.s.play?.throwing) {
+        const to = m.s.play.throwing;
+        if (to.base != null) {
+          assert.equal(to.base, want);
+          thrown.add(want);
+        }
+      }
+    }
+    assert.ok(steered);
+    assert.equal(thrown.size, 3, `threw to ${[...thrown]}`);
+  }
+});
+
+test('controls: sending the runners takes an extra base, holding stops them', () => {
+  const bases = (act) => {
+    let total = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      const m = userMatch('baseball', 'away', undefined, seed);
+      let sent = false;
+      const hit = runUntil(
+        m,
+        () => m.s.phase === 'inplay',
+        60,
+        () => {
+          const P = m.s.pitch;
+          if (m.s.phase === 'pitch' && P.state === 'flight' && !P.swing && m.t >= P.arrive - DT)
+            m.actions.push('shoot');
+        },
+      );
+      if (!hit) continue;
+      const st = m.s.runState.get(m.s.batter);
+      runUntil(
+        m,
+        () => m.s.phase !== 'inplay',
+        20,
+        () => {
+          if (!sent) m.actions.push(act);
+          sent = true;
+        },
+      );
+      total += st.at;
+    }
+    return total;
+  };
+  assert.ok(bases('pass') > bases('shoot'));
+});
+
+test('controls: every sport says what its two buttons do in every situation', () => {
+  for (const sport of SPORT_IDS) {
+    const m = userMatch(sport);
+    runUntil(
+      m,
+      () => {
+        const l = RULES[sport].labels(m);
+        for (const k of ['pass', 'shoot'])
+          assert.ok(l[k] === null || /^[A-Z ]+$/.test(l[k]), `${sport} ${k}`);
+        assert.doesNotMatch(m.hint, /\b(Space|Shift|E) /, 'hints use {shoot} style names, not fixed keys');
+        return false;
+      },
+      90,
+    );
+  }
+});

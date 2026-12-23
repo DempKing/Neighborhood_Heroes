@@ -213,6 +213,7 @@ for (let tries = 0; tries < 4; tries++) {
 }
 await shot('16-gameday-prompt', 800);
 await page.click("text=Let's play!").catch((e) => console.log('no play button', e.message));
+await page.click("text=Got it, let's go!").catch((e) => errors.push(`no how-to card: ${e.message}`));
 await shot('17-match', 3500);
 // Play a little: run, pass, shoot / tackle.
 await page.keyboard.down('KeyD');
