@@ -399,3 +399,16 @@ test('edge pins: hidden in view, on the edge and pointing the right way otherwis
   const behind = edgePoint({ x: 110, y: 50, visible: false }, box);
   assert.equal(behind.x, 200, 'behind the camera still goes to the edge');
 });
+
+test('controls: a throw button held before the batter is ready still winds up', () => {
+  const m = userMatch('baseball', 'home', fieldFor('baseball'), 3);
+  runUntil(m, () => m.s.phase === 'pitch' && m.s.pitch.state === 'ready', 20);
+  m.actions.push('shoot'); // pressed once, too early, and kept down
+  m.input.shoot = true;
+  runUntil(m, () => m.s.pitch.state === 'windup' && m.meter?.v > 0.7, 8);
+  assert.equal(m.s.pitch.state, 'windup');
+  m.input.shoot = false;
+  m.actions.push('shoot-up');
+  step(m, 1 / 60);
+  assert.equal(m.s.pitch.state, 'flight', 'letting go throws it');
+});

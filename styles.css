@@ -971,6 +971,7 @@ table.list tr.click:hover {
   gap: 10px;
   align-items: center;
   justify-content: center;
+  width: max-content;
   white-space: nowrap;
 }
 .play-score {
@@ -1337,6 +1338,14 @@ body.input-touch .play-time {
 body.input-touch .play-meter {
   bottom: 62px;
 }
+body.input-touch .play-banner {
+  top: 37%;
+  font-size: 40px;
+}
+/* keep pop-up notes clear of the info strip */
+body.input-touch:has(.play-hud) #toasts {
+  top: 124px;
+}
 body.input-touch .play-hud .btn {
   white-space: nowrap;
 }
@@ -1356,15 +1365,31 @@ body.input-touch .play-target {
     width: calc(100vw - 20px);
   }
   body.input-touch .play-targets {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 186px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 238px);
     width: calc(100vw - 16px);
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  /* one row of number-over-name buttons, clear of the stick */
+  body.input-touch .play-target {
+    flex: 0 1 60px;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    padding: 2px 4px;
+    border-radius: 14px;
+    font-size: 11px;
+  }
+  body.input-touch .play-target span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   body.input-touch .play-score .team {
     max-width: 62px;
   }
   body.input-touch .play-banner {
+    top: 28%;
     font-size: 34px;
   }
   body.input-touch .play-meter {

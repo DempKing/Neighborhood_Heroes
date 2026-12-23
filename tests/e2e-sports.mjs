@@ -44,10 +44,29 @@ const start = async (page, sport) => {
   await page.waitForSelector('.play-howto');
   await page.waitForTimeout(700); // the scene fades in
 };
-/** Runs until `fn(match)` is true in the page (or gives up). */
+/**
+ * Runs until `fn(match)` is true in the page (or gives up after `ms`). A match moves at most
+ * 1/12 s a frame, so slow frames count as that much: a slow machine gets the same game time.
+ */
 const until = (page, fn, what, ms = 15000) =>
   page
-    .waitForFunction(`(${fn})(window.__game.livePlay)`, null, { timeout: ms, polling: 'raf' })
+    .evaluate(
+      ([src, limit]) =>
+        new Promise((done, fail) => {
+          const test = new Function('m', `return (${src})(m)`);
+          let left = limit;
+          let last = performance.now();
+          const look = (now) => {
+            left -= Math.min(Math.max(0, now - last), 1000 / 12);
+            last = now;
+            if (test(window.__game.livePlay)) done();
+            else if (left < 0) fail(new Error('gave up'));
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+      [String(fn), ms],
+    )
     .then(() => check(true, what))
     .catch(async () => {
       check(false, what);

@@ -541,11 +541,9 @@ function pullFlag(m, a, c, user = false) {
     a.stun = 0.4;
     return false;
   }
-  const p = clamp(
-    0.42 + ((stat(a, 'AGI') + stat(a, 'HND')) / 2 - stat(c, 'AGI')) / 110 + (user ? 0.12 : 0),
-    0.2,
-    0.9,
-  );
+  // your teammates pull a little surer, so one slip of yours isn't always a touchdown
+  const help = user ? 0.12 : a.side === m.userSide ? 0.2 : 0;
+  const p = clamp(0.42 + ((stat(a, 'AGI') + stat(a, 'HND')) / 2 - stat(c, 'AGI')) / 110 + help, 0.2, 0.9);
   if (m.rng() < p) {
     const S = m.s;
     const behind = (c.x - S.los) * dirOf(S.off) < 0 && c === S.play.qb && !S.play.pick;
