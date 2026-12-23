@@ -10,8 +10,8 @@ import { Game } from './ui/game.js';
 import { setupInput } from './ui/input.js';
 import { playMatch } from './ui/match.js';
 import { openTalk } from './ui/talk.js';
-import { Engine } from './world2d/engine.js';
-import { buildVenue } from './world2d/scenes.js';
+import { Engine } from './world3d/engine.js';
+import { buildVenue } from './world3d/scenes.js';
 
 let engine;
 try {
@@ -142,4 +142,6 @@ window.addEventListener('error', (e) => {
 });
 if (window.backyardNative && window.backyardNative.isDesktop) document.body.classList.add('desktop');
 
-title();
+// Signs and shirt numbers are drawn with the game's fonts, so load those first.
+const fonts = ['600 20px Fredoka', '20px "Lilita One"', '800 20px Nunito'].map((f) => document.fonts.load(f));
+Promise.race([Promise.allSettled(fonts), new Promise((r) => setTimeout(r, 1500))]).then(title);

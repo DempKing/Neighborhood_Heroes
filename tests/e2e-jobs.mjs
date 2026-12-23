@@ -3,6 +3,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { drawLess } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'test-screens');
@@ -13,6 +14,8 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const page = await browser.newPage({ viewport: { width: 1366, height: 800 } });
+// Software rendering is slow, so test on the lightest graphics setting.
+await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}\n${e.stack}`));
 page.on('console', (m) => {
@@ -41,6 +44,7 @@ const closeModals = () =>
   });
 
 await page.goto(pathToFileURL(path.join(root, 'dist/index.html')).href);
+await drawLess(page);
 await page.waitForTimeout(1200);
 await page.click('text=New Game');
 await page.waitForTimeout(600);

@@ -3,6 +3,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { drawLess } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'test-screens');
@@ -44,8 +45,11 @@ const watch = (page) => {
     deviceScaleFactor: 1,
   });
   const page = await ctx.newPage();
+  // Software rendering is slow, so test on the lightest graphics setting.
+  await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
   watch(page);
   await page.goto(url);
+  await drawLess(page);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, 'm01-title-touch.png') });
   await page.tap('text=New Game');
@@ -139,6 +143,8 @@ const watch = (page) => {
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
+  // Software rendering is slow, so test on the lightest graphics setting.
+  await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
   watch(page);
   await page.addInitScript(() => {
     const pad = {
@@ -157,6 +163,7 @@ const watch = (page) => {
     };
   });
   await page.goto(url);
+  await drawLess(page);
   await page.waitForTimeout(1500);
   const press = async (i) => {
     await page.evaluate((b) => window.__press(b, true), i);

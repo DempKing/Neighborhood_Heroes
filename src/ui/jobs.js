@@ -13,10 +13,11 @@ import {
 } from '../game/economy.js';
 import { addLog, itemCount } from '../game/state.js';
 import { dayInfo, formatTime } from '../game/time.js';
-import { Builder, signMesh } from '../world2d/build.js';
-import { adultLook, lookFromKid } from '../world2d/looks.js';
-import { lemonadeStand } from '../world2d/props.js';
-import * as THREE from '../world2d/three2d.js';
+import { Builder, signMesh } from '../world3d/build.js';
+import { tallGrass } from '../world3d/grass.js';
+import { adultLook, lookFromKid } from '../world3d/looks.js';
+import { lemonadeStand } from '../world3d/props.js';
+import * as THREE from 'three';
 import { sfx } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 
@@ -94,8 +95,8 @@ function runStand(game, price, taste, weather) {
   game.desc.group.add(stand);
   e.teleport(spot.x, spot.z - face * 0.95, face < 0 ? Math.PI : 0);
   game.mode = 'stand';
-  e.cinematic({ x: spot.x, z: spot.z }, 9, { height: 5, spin: 0.01, angle: face < 0 ? Math.PI - 0.5 : 0.4 });
-  e.cine.look.y = 1;
+  e.cinematic({ x: spot.x, z: spot.z }, 5.5, { height: 2, spin: 0 });
+  e.cine.look.y = 1.5;
   const kind = s.loc === 'home' ? 'home' : 'hood';
   const perMin = lemonadeTraffic(kind, weather) / 60;
   let sold = 0;
@@ -261,7 +262,7 @@ export function startPaperRoute(game) {
   let x = Math.min(-60, houses[0].porch.x - 8);
   const z = 0.9;
   e.teleport(x, z, Math.PI / 2);
-  e.cinematic({ x, z }, 12, { height: 7, spin: 0, angle: -1.2 });
+  e.cinematic({ x, z }, 9, { height: 2.6, spin: 0 });
   const done = new Set();
   let hits = 0;
   let windows = 0;
@@ -355,7 +356,7 @@ export function startPaperRoute(game) {
     e.player.root.rotation.y = Math.PI / 2;
     if (e.cine) {
       e.cine.center.set(x + 4, 0, z);
-      e.cine.look.set(x + 4, 0.5, z);
+      e.cine.look.set(x + 4, 1.9, z);
     }
     for (const p of papers) {
       if (p.t >= 1) continue;
@@ -431,45 +432,9 @@ export function startMowing(game, rentedDads) {
         x,
         z,
         cut: false,
-        jx: (Math.random() - 0.5) * 0.15,
-        tone: Math.random() < 0.5 ? '#3f8f2a' : '#4fa33a',
       });
     }
-  // Tall grass tufts; mowed cells become light/dark stripes.
-  const grass = new THREE.Custom2D(
-    {
-      minX: lawn.x - lawn.w / 2,
-      maxX: lawn.x + lawn.w / 2,
-      minY: 0,
-      maxY: 0.1,
-      minZ: lawn.z - lawn.d / 2,
-      maxZ: lawn.z + lawn.d / 2,
-    },
-    (ctx, px) => {
-      for (const c of cells) {
-        const X = c.x + c.jx;
-        const Y = c.z * 0.8;
-        if (c.cut) {
-          ctx.fillStyle = Math.floor((c.x - lawn.x) / 1.1) % 2 ? '#8fd16a' : '#7cc35b';
-          ctx.fillRect(c.x - cell / 2, Y - cell * 0.4, cell + 0.01, cell * 0.8 + 0.01);
-          continue;
-        }
-        ctx.fillStyle = c.tone;
-        ctx.strokeStyle = 'rgba(30,60,20,0.7)';
-        ctx.lineWidth = px;
-        ctx.beginPath();
-        ctx.moveTo(X - 0.16, Y);
-        ctx.lineTo(X - 0.08, Y - 0.42);
-        ctx.lineTo(X, Y - 0.12);
-        ctx.lineTo(X + 0.08, Y - 0.46);
-        ctx.lineTo(X + 0.16, Y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-    },
-    true,
-  );
+  const { mesh: grass, mow } = tallGrass(lawn, cells, cell);
   game.desc.group.add(grass);
   const mower = new Builder();
   mower.box(0.7, 0.35, 0.6, rentedDads ? '#e63946' : '#2fa35b', 0, 0.12, 0.8);
@@ -478,8 +443,9 @@ export function startMowing(game, rentedDads) {
       mower.cyl(0.1, 0.1, 0.08, '#222', sx, 0.06, sz, { rot: [0, 0, Math.PI / 2] });
   mower.box(0.05, 0.05, 0.6, '#555', -0.25, 0.6, 0.35, { rot: [0.9, 0, 0] });
   mower.box(0.05, 0.05, 0.6, '#555', 0.25, 0.6, 0.35, { rot: [0.9, 0, 0] });
-  const mowerMesh = mower.mesh({ outline: 0.01 });
+  const mowerMesh = mower.mesh();
   e.player.root.add(mowerMesh);
+  e.setViewCenter(e.w / 2, e.h * 0.38); // keeps the whole lawn above the job panel
   e.teleport(lawn.x - lawn.w / 2 + 0.5, lawn.z, Math.PI / 2);
   let cutN = 0;
   let acc = 0;
@@ -518,6 +484,7 @@ export function startMowing(game, rentedDads) {
       if (c.cut) return;
       if (Math.hypot(c.x - fx, c.z - fz) < 0.6 || Math.hypot(c.x - p.x, c.z - p.z) < 0.45) {
         c.cut = true;
+        mow(c);
         cutN++;
         changed = true;
       }
@@ -540,6 +507,7 @@ export function startMowing(game, rentedDads) {
     game.activity = null;
     e.extraUpdaters.delete(updater);
     mowerMesh.removeFromParent();
+    e.setViewCenter(null);
     grass.removeFromParent();
     game.mode = 'free';
     clear($('#panel'));

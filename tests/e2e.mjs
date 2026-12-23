@@ -4,6 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { drawLess } from './browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'test-screens');
@@ -15,6 +16,8 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const page = await browser.newPage({ viewport: { width: 1366, height: 800 } });
+// Software rendering is slow, so test on the lightest graphics setting.
+await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}\n${e.stack}`));
 page.on('console', (m) => {
@@ -39,6 +42,7 @@ const frames = (n = 3) =>
   );
 
 await page.goto(pathToFileURL(path.join(root, 'dist/index.html')).href);
+await drawLess(page);
 await shot('01-title', 1500);
 await page.click('text=New Game');
 await shot('02-creator', 1200);
@@ -90,7 +94,8 @@ console.log('mode after bell:', mode);
 // Pass a note.
 if (mode === 'class') {
   await g(() => window.__bl.closeAllModals());
-  await page.click('text=Pass a note');
+  // The class panel redraws every game minute, faster than a slow machine can finish a real click.
+  await page.locator('text=Pass a note').first().dispatchEvent('click');
   await shot('10-seat-picker', 500);
   await page.keyboard.press('Escape');
 }

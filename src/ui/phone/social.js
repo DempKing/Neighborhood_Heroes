@@ -5,7 +5,7 @@ import { describeSlot, sectionOf } from '../../game/routines.js';
 import { classmates, sharedClasses } from '../../game/school.js';
 import { callCheck, friendshipLabel, hasNumber, parseHook } from '../../game/social.js';
 import { kidGrade, playerGrade } from '../../game/state.js';
-import { OUTFIT } from '../../world2d/build.js';
+import { OUTFIT } from '../../world3d/build.js';
 import { sfx } from '../audio.js';
 import { btn, h, modal, toast } from '../dom.js';
 import { kidCheckIn } from '../mapview.js';

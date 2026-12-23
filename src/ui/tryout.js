@@ -5,7 +5,7 @@ import { STAT_NAMES } from '../data/world.js';
 import { addFriendship } from '../game/social.js';
 import { heightOf, kidGrade, playerGrade } from '../game/state.js';
 import { availableDrills, MAX_ROSTER, runDrill, signKid, sprintTime } from '../game/team.js';
-import { lookFromKid } from '../world2d/looks.js';
+import { lookFromKid } from '../world3d/looks.js';
 import { sfx } from './audio.js';
 import { $, btn, clear, gradeChip, h, modal, toast } from './dom.js';
 
@@ -44,7 +44,7 @@ export function startTryout(game) {
     });
   });
   game.engine.teleport(lineX - 2.5, f.cz, Math.PI / 2);
-  game.engine.cinematic({ x: f.cx - 2, z: f.cz }, 16, { height: 9, spin: 0.02, angle: -0.6 });
+  game.engine.cinematic({ x: f.cx - 2, z: f.cz }, 11, { height: 5, spin: 0 });
   const results = new Map(ids.map((id) => [id, {}]));
   const ran = new Set();
   const panel = clear($('#panel'));

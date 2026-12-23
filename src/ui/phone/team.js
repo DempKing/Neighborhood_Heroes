@@ -1,6 +1,6 @@
 // Team app: the roster, tryouts, practice, the lineup and each kid's details.
 import { lookSpec } from '../../../art/charstyle/figure.js';
-import { pixelFigure } from '../../world2d/sprites.js';
+import { figureCanvas } from '../../world3d/portraits.js';
 import { KID_BY_ID, kidName, shortName } from '../../data/kids.js';
 import { DRILLS, ITEMS, POSITIONS, SPORTS, STAT_CODES, STAT_NAMES } from '../../data/world.js';
 import { kitBottoms, teamOverall } from '../../game/league.js';
@@ -522,17 +522,12 @@ export function kidDetail(game, id, after) {
           { class: 'row', style: { alignItems: 'flex-start' } },
           h(
             'div',
-            { class: 'bible-card static pixel-card' },
-            pixelFigure(s.player.look, 4, {
+            { class: 'bible-card static you-figure' },
+            figureCanvas(s.player.look, 110, 170, {
               spec: lookSpec(s.player.look, { grade: g, perk: s.player.perk, heightIn: 50 + (g - 3) * 2.3 }),
             }),
           ),
-          h(
-            'div',
-            {},
-            h('b', {}, s.player.name),
-            h('div', { class: 'muted' }, `Grade ${g} · hand-drawn pixel art`),
-          ),
+          h('div', {}, h('b', {}, s.player.name), h('div', { class: 'muted' }, `Grade ${g}`)),
         )
       : null;
   const body = h(

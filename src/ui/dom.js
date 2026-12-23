@@ -50,7 +50,9 @@ export function btn(label, onClick, cls = '', attrs = {}) {
 /** A short message that pops up and fades. */
 export function toast(text, kind = '') {
   const el = h('div', { class: `toast ${kind}` }, text);
-  $('#toasts').appendChild(el);
+  const list = $('#toasts');
+  list.appendChild(el);
+  while (list.children.length > 4) list.firstChild.remove(); // a pile-up would cover the screen
   setTimeout(() => el.remove(), 4200 + Math.min(4000, text.length * 25));
 }
 
