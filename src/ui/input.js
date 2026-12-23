@@ -4,13 +4,20 @@
 // way to run), a big action button, drag the rest of the screen to look around
 // and pinch to zoom. Context buttons appear for things like the paper route.
 //
+// In a match, pushing the thumbstick well past its ring sprints.
+//
 // Controller (standard mapping): left stick moves (or picks buttons in menus),
 // right stick turns the camera (or scrolls menus), A = talk / interact /
 // confirm, B = back, X = Space (clutch moments), Y = map, Start = phone,
 // LB/RB = turn camera (throw papers, switch phone tabs), RT = run.
+// In a match: A passes, X or B shoots / tackles (hold and let go works), Y / LB / RB
+// switch player, Start pauses.
 // Every menu works with the d-pad: it moves a highlight between on-screen
 // buttons and A presses the highlighted one.
 import { $, h } from './dom.js';
+
+/** How far past the ring (1 = its edge) the thumb has to be to sprint in a match. */
+export const SPRINT_PUSH = 1.45;
 
 let mode = 'keyboard'; // keyboard | touch | pad (what the player used last)
 const listeners = new Set();
@@ -152,7 +159,8 @@ function setupTouch(engine, getGame) {
     const d = Math.hypot(dx, dy);
     const k = d > R ? R / d : 1;
     knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-    engine.analog = { x: (dx * k) / R, y: (dy * k) / R, autoRun: true };
+    engine.analog = { x: (dx * k) / R, y: (dy * k) / R, autoRun: true, push: d / R };
+    zone.classList.toggle('sprint', d / R > SPRINT_PUSH && !!getGame()?.livePlay);
   };
   zone.addEventListener('pointerdown', (e) => {
     if (sid != null) return;
@@ -171,14 +179,25 @@ function setupTouch(engine, getGame) {
     e.preventDefault();
   });
   zone.addEventListener('pointermove', (e) => {
-    if (e.pointerId === sid) setStick(e.clientX - origin.x, e.clientY - origin.y);
+    if (e.pointerId !== sid) return;
+    // the ring trails a thumb that slides far away, so turning back is always a short move
+    const d = Math.hypot(e.clientX - origin.x, e.clientY - origin.y);
+    const far = R * 1.9;
+    if (d > far) {
+      origin.x += (e.clientX - origin.x) * (1 - far / d);
+      origin.y += (e.clientY - origin.y) * (1 - far / d);
+      const zr = zone.getBoundingClientRect();
+      base.style.left = `${origin.x - zr.left}px`;
+      base.style.top = `${origin.y - zr.top}px`;
+    }
+    setStick(e.clientX - origin.x, e.clientY - origin.y);
   });
   const release = (e) => {
     if (e.pointerId !== sid) return;
     sid = null;
     engine.analog = null;
     knob.style.transform = '';
-    zone.classList.remove('active');
+    zone.classList.remove('active', 'sprint');
   };
   zone.addEventListener('pointerup', release);
   zone.addEventListener('pointercancel', release);
@@ -367,6 +386,16 @@ function setupPad(engine, getGame) {
       holdKey(15, 'ArrowRight');
       if (run && !(prev[7] || prev[6] || prev[10])) key('ShiftLeft');
       if (!run && (prev[7] || prev[6] || prev[10])) key('ShiftLeft', 'keyup');
+      if (game && game.mode === 'match' && game.livePlay) {
+        // real key downs and ups, so holding a button works
+        holdKey(0, 'KeyE');
+        holdKey(1, 'KeyK');
+        holdKey(2, 'Space');
+        for (const i of [3, 4, 5]) if (edge(i)) tap('KeyQ');
+        if (edge(8) || edge(9)) tap('Escape');
+        prev = now;
+        return;
+      }
       if (edge(0)) {
         if (game && engine.focus && game.mode === 'free') game.interact(engine.focus);
         else tap('KeyE');

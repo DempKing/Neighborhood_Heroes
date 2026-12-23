@@ -3,13 +3,17 @@
 // (4 tries to cross midfield, then 4 more to score), touchdowns, extra points,
 // safeties and two halves.
 import {
+  assisted,
   clamp,
+  controlReceiver,
+  defendWith,
   dirOf,
   dist,
   face,
   fmtClock,
   give,
   go,
+  keepPress,
   lead,
   lob,
   moveActors,
@@ -18,11 +22,12 @@ import {
   other,
   stat,
   steerUser,
+  stickOf,
   stop,
+  switchUser,
 } from './core.js';
 
 const HALF = 100; // seconds of game clock per half (shown as 20:00)
-const YD = 0.252; // meters per yard on this field
 const RUSH_WAIT = 2; // "one Mississippi, two Mississippi"
 
 const ROUTES = {
@@ -54,8 +59,8 @@ export const footballRules = {
     const { f } = m;
     m.ball.g = 9.8;
     m.ball.bounce = 0.35;
-    m.ball.friction = 2.5;
-    m.gl = f.L / 2 - 2.4;
+    m.ball.friction = 2.5 / m.v;
+    m.gl = f.L / 2 - m.size.endZone;
     m.bounds = {
       minX: f.cx - f.L / 2 - 1,
       maxX: f.cx + f.L / 2 + 1,
@@ -73,6 +78,19 @@ export const footballRules = {
     newDrive(m, 'home');
   },
   userFilter: () => true,
+  /** What the two action buttons do right now (null hides a button). */
+  labels(m) {
+    const S = m.s;
+    const u = m.user;
+    const P = S.play;
+    if (S.phase === 'presnap' || S.phase === 'huddle')
+      return S.off === m.userSide ? { pass: null, shoot: 'HIKE' } : { pass: 'SWITCH', shoot: null };
+    if (!P) return { pass: null, shoot: null };
+    if (canThrow(m, u)) return { pass: 'THROW', shoot: canHandOff(m, u) ? 'HAND OFF' : null };
+    if (m.ball.owner === u) return { pass: null, shoot: 'JUKE' };
+    if (m.userSide === S.off && !P.pick) return { pass: null, shoot: null };
+    return { pass: 'SWITCH', shoot: 'FLAG' };
+  },
   progress: (m) => Math.min(1, ((m.s.half - 1) * HALF + Math.min(HALF, m.s.clock)) / (2 * HALF)),
   update(m, dt, acts) {
     const S = m.s;
@@ -109,13 +127,13 @@ export const footballRules = {
 };
 
 const goalLine = (m, side) => m.f.cx + dirOf(side) * m.gl; // the line `side` scores at
-const ydLine = (m, side, x) => Math.round(((x - goalLine(m, other(side))) * dirOf(side)) / YD); // yards from own goal
+const ydLine = (m, side, x) => Math.round(((x - goalLine(m, other(side))) * dirOf(side)) / m.size.yard); // yards from own goal
 
 function newDrive(m, side, x = null) {
   const S = m.s;
   S.off = side;
   const d = dirOf(side);
-  S.los = x != null ? x : goalLine(m, other(side)) + d * 10 * YD;
+  S.los = x != null ? x : goalLine(m, other(side)) + d * 10 * m.size.yard;
   S.down = 1;
   S.gain = (S.los - m.f.cx) * d < -0.01 ? m.f.cx : goalLine(m, side);
   huddle(m);
@@ -126,6 +144,8 @@ function huddle(m) {
   S.phase = 'huddle';
   S.wait = 1.6;
   S.play = null;
+  S.lunge = null;
+  m.targets = null;
   m.tags.clear();
   const off = S.off;
   const d = dirOf(off);
@@ -139,7 +159,7 @@ function huddle(m) {
   const wide = rest.filter((a) => a !== center);
   const zs = [-4.8, 4.8, -2.6, 2.6, -1.4, 1.4];
   const spot = (a, back, z) => {
-    a.ai.spot = { x: S.los - d * back, z: m.f.cz + z };
+    a.ai.spot = { x: S.los - d * back, z: m.f.cz + z * m.k };
     a.ai.role = null;
   };
   spot(qb, 1.3, 0);
@@ -175,11 +195,11 @@ function huddle(m) {
   for (const a of defense) a.ai.cover = null;
   if (rusher) {
     rusher.ai.role = 'rush';
-    rusher.ai.spot = { x: S.los + d * 1.8, z: m.f.cz + 0.3 };
+    rusher.ai.spot = { x: S.los + d * 1.8 * m.k, z: m.f.cz + 0.3 };
   }
   if (safety) {
     safety.ai.role = 'safety';
-    safety.ai.spot = { x: S.los + d * 4.6, z: m.f.cz };
+    safety.ai.spot = { x: S.los + d * 4.6 * m.k, z: m.f.cz };
   }
   for (const r of receivers) {
     if (!pool.length) break;
@@ -187,11 +207,11 @@ function huddle(m) {
     const c = take(pref);
     c.ai.role = 'cover';
     c.ai.cover = r;
-    c.ai.spot = { x: r.ai.spot.x + d * 1.4, z: r.ai.spot.z };
+    c.ai.spot = { x: r.ai.spot.x + d * 1.4 * m.v, z: r.ai.spot.z };
   }
   for (const a of pool) {
     a.ai.role = 'safety';
-    a.ai.spot = { x: S.los + d * 3.4, z: m.f.cz + (m.rng() - 0.5) * 4 };
+    a.ai.spot = { x: S.los + d * 3.4 * m.k, z: m.f.cz + (m.rng() - 0.5) * 4 * m.k };
   }
   // ball to the center; the person plays QB on offense and their own kid on defense
   give(m, center || qb);
@@ -231,15 +251,19 @@ function lineUp(m, dt, acts) {
     }
   }
   S.wait -= dt;
+  if (m.userSide !== S.off && (acts.includes('pass') || acts.includes('switch'))) switchUser(m);
   if (S.phase === 'huddle' && S.wait <= 0) {
     S.phase = 'presnap';
     S.wait = 1.0;
   }
-  if (S.phase !== 'presnap') return;
-  const userSnaps = m.userSide === S.off;
-  if (userSnaps) {
-    if (acts.includes('shoot') || acts.includes('pass') || S.wait < -10) snap(m);
-  } else if (S.wait <= 0) snap(m);
+  // nobody snaps until both teams are lined up (long walks after a change of sides)
+  const set = S.wait < -4 || m.actors.every((a) => !a.ai.spot || dist(a, a.ai.spot) < 0.5);
+  if (m.userSide === S.off) {
+    if (acts.includes('shoot')) {
+      if (set) snap(m);
+      else keepPress(m, 'shoot', 6); // hiked early: it goes as soon as everybody is ready
+    } else if (S.wait < -10) snap(m);
+  } else if (S.phase === 'presnap' && S.wait <= 0 && set) snap(m);
 }
 
 function snap(m) {
@@ -266,7 +290,8 @@ function livePlay(m, dt, acts) {
   const P = S.play;
   P.t += dt;
   const b = m.ball;
-  userInput(m, acts);
+  userInput(m, dt, acts);
+  if (S.phase !== 'live') return; // you just pulled the flag
   ai(m, dt);
   moveActors(m, dt, m.bounds);
   if (b.owner) {
@@ -278,48 +303,99 @@ function livePlay(m, dt, acts) {
     b.y = 0.85;
   } else moveBall(m, dt);
   if (P.pass && m.t >= P.pass.land) resolveCatch(m);
-  if (b.owner) runnerChecks(m);
+  if (b.owner) runnerChecks(m, dt);
   else if (!P.pass && b.y <= b.r + 0.02) {
     // a loose ball on the ground is dead (no fumbles in flag)
     deadBall(m, P.start, 'Incomplete.', true);
   }
 }
 
-function userInput(m, acts) {
+const canThrow = (m, u) => {
+  const P = m.s.play;
+  return !!P && !!u && m.ball.owner === u && u === P.qb && !P.crossed && !P.thrown;
+};
+const backOf = (m, qb) => m.team(qb.side).find((a) => a.ai.role === 'rb');
+const canHandOff = (m, qb) => {
+  const rb = backOf(m, qb);
+  return !!rb && dist(rb, qb) <= 3 * m.k;
+};
+
+function userInput(m, dt, acts) {
   const S = m.s;
   const P = S.play;
-  const u = m.user;
-  if (!u || !m.userSide) return;
   const b = m.ball;
-  const stick = Math.hypot(m.input.mx, m.input.mz) > 0.3 ? { x: m.input.mx, z: m.input.mz } : null;
-  if (b.owner === u && u === P.qb && !P.crossed && !P.thrown) {
-    const t = pickTarget(m, u, stick);
-    m.tags.clear();
-    if (t) m.tags.set(t, '🎯');
-    for (const act of acts) {
-      if (act === 'pass' && t) throwTo(m, u, t);
-      else if (act === 'shoot') handoff(m, u);
-    }
-  } else if (b.owner === u) {
-    m.tags.clear();
-    for (const act of acts) if (act === 'shoot' && u.cool <= 0) juke(m, u);
-  } else {
-    m.tags.clear();
-    for (const act of acts) {
-      if (act === 'shoot' && b.owner && b.owner.side !== u.side) pullFlag(m, u, b.owner, true);
-      if (act === 'pass') {
-        // switch to the defender nearest the ball
-        const mates = m.team(u.side).filter((a) => a !== u);
-        const n = nearest(mates, b.x, b.z);
-        if (n) m.user = n;
+  if (!m.user || !m.userSide) return;
+  // your receivers, numbered from the top of the screen to the bottom: press the number (or tap it) to throw
+  if (canThrow(m, m.user)) {
+    if (!m.targets)
+      m.targets = receiversOf(m, m.user)
+        .sort((p, q) => p.z - q.z)
+        .map((a, i) => ({ n: i + 1, a }));
+    for (const t of m.targets) t.open = openOf(m, t.a) > 1.3;
+  } else m.targets = null;
+  const best = m.targets ? pickTarget(m, m.user, stickOf(m)) : null;
+  m.tags.clear();
+  for (const t of m.targets || []) m.tags.set(t.a, t.a === best ? `🎯${t.n}` : `${t.n}`);
+  for (const act of acts) {
+    const u = m.user; // a throw or a switch hands you somebody else mid-loop
+    if (canThrow(m, u)) {
+      const num = act.startsWith('throw:') ? m.targets?.find((t) => t.n === +act.slice(6)) : null;
+      if (num) throwTo(m, u, num.a);
+      else if (act === 'pass' && best) throwTo(m, u, best);
+      // (a double tap on the snap isn't a handoff)
+      else if (act === 'shoot' && P.t > 0.3) handoff(m, u);
+    } else if (b.owner === u) {
+      if (act !== 'shoot') continue;
+      if (u.cool > 0) keepPress(m, act);
+      else juke(m, u);
+    } else if (m.userSide === S.off && !P.pick) {
+      // a teammate has it, or it's on the way to you: a juke pressed early waits for the catch
+      if (act === 'shoot' && P.pass) keepPress(m, act);
+    } else if (act === 'pass' || act === 'switch') switchUser(m);
+    else if (act === 'shoot' && b.owner && b.owner.side !== u.side) {
+      if (u.cool > 0 || u.stun > 0) keepPress(m, act);
+      else if (dist(u, b.owner) <= 1.05 * m.v) pullFlag(m, u, b.owner, true);
+      else if (dist(u, b.owner) < 1.7 * m.v) {
+        S.lunge = { who: u, t: 0.32 }; // dive for it
+        u.cool = 0.6;
       }
+      if (S.phase !== 'live') return;
     }
   }
-  if (u.stun <= 0) steerUser(m, m.user, b.owner === m.user ? 0.95 : 1);
+  if (!canThrow(m, m.user)) m.targets = null;
+  const u = m.user;
+  const L = S.lunge;
+  if (L) {
+    const c = b.owner;
+    L.t -= dt;
+    if (L.who !== u || !c || c.side === u.side) S.lunge = null;
+    else {
+      const d = dist(u, c) || 1;
+      u.vx = ((c.x - u.x) / d) * 7 * m.v;
+      u.vz = ((c.z - u.z) / d) * 7 * m.v;
+      if (d < 1) {
+        S.lunge = null;
+        pullFlag(m, u, c, true);
+      } else if (L.t <= 0) {
+        S.lunge = null;
+        u.stun = 0.12;
+      }
+      return;
+    }
+  }
+  if (u.stun > 0) return;
+  if (P.pass && P.pass.to === u && assisted(m, u)) {
+    go(u, P.pass.x, P.pass.z, 1.3);
+    return;
+  }
+  steerUser(m, u, b.owner === u ? 0.95 : 1);
 }
 
+const receiversOf = (m, qb) =>
+  m.team(qb.side).filter((a) => a !== qb && (a.ai.role === 'rec' || a.ai.role === 'rb'));
+
 function pickTarget(m, qb, stick) {
-  const recs = m.team(qb.side).filter((a) => a !== qb && (a.ai.role === 'rec' || a.ai.role === 'rb'));
+  const recs = receiversOf(m, qb);
   let best = null;
   let bs = -Infinity;
   for (const r of recs) {
@@ -327,11 +403,12 @@ function pickTarget(m, qb, stick) {
     const dz = r.z - qb.z;
     const dd = Math.hypot(dx, dz) || 1;
     let s;
-    if (stick) s = ((dx * stick.x + dz * stick.z) / dd) * 3 - dd / 14;
+    if (stick) s = ((dx * stick.x + dz * stick.z) / dd) * 3 - dd / (14 * m.k);
     else {
       const downfield = (r.x - m.s.los) * dirOf(qb.side);
-      s = Math.min(3, openOf(m, r)) * 0.8 + clamp(downfield / 2, -1.5, 2.5);
+      s = Math.min(3, openOf(m, r)) * 0.8 + clamp(downfield / (2 * m.k), -1.5, 2.5);
     }
+    if (m.tags.has(r)) s += 0.4; // don't flicker between two equally good kids
     if (s > bs) {
       bs = s;
       best = r;
@@ -349,7 +426,7 @@ function throwTo(m, qb, r) {
   const S = m.s;
   const P = S.play;
   const d = dist(qb, r);
-  const time = clamp(0.3 + d / 12, 0.35, 1.3);
+  const time = clamp(0.3 + d / (12 * m.v), 0.35, 1.3 * m.v);
   const p = lead(r, time);
   const err = 0.15 + ((100 - stat(qb, 'ACC')) / 100) * 0.9 + (openOf(m, qb) < 1 ? 0.4 : 0);
   p.x += (m.rng() - 0.5) * err;
@@ -366,13 +443,14 @@ function throwTo(m, qb, r) {
   face(qb, p.x, p.z);
   r.ai.catchSpot = p;
   m.tags.clear();
+  if (m.user === qb && m.userSide) controlReceiver(m, r);
 }
 
 function handoff(m, qb) {
   const S = m.s;
   const P = S.play;
-  const rb = m.team(qb.side).find((a) => a.ai.role === 'rb');
-  if (!rb || dist(rb, qb) > 3 || P.crossed) return;
+  const rb = backOf(m, qb);
+  if (!rb || dist(rb, qb) > 3 * m.k || P.crossed) return;
   give(m, rb);
   P.carrier = rb;
   P.thrown = true; // no more passes after a handoff in this game
@@ -381,8 +459,14 @@ function handoff(m, qb) {
 
 function juke(m, a) {
   a.cool = 1.6;
-  a.ai.juke = 0.45;
-  a.vx += Math.cos(a.rot) * 3 * (m.rng() < 0.5 ? 1 : -1);
+  a.ai.juke = a === m.user && m.userSide ? 0.45 : 0.22;
+  // cut away from the closest defender
+  const o = nearest(m.team(other(a.side)), a.x, a.z);
+  const sx = Math.cos(a.rot);
+  const sz = -Math.sin(a.rot);
+  const k = o && (o.x - a.x) * sx + (o.z - a.z) * sz > 0 ? -3.4 * m.v : 3.4 * m.v;
+  a.vx += sx * k;
+  a.vz += sz * k;
   m.say('JUKE!', 0.6);
 }
 
@@ -410,6 +494,7 @@ function resolveCatch(m) {
       });
       m.say('INTERCEPTION!', 1.6);
       if (m.userSide === def.side) m.user = def;
+      else defendWith(m, def);
       return;
     }
     m.emit({
@@ -429,6 +514,7 @@ function resolveCatch(m) {
       P.carrier = r;
       P.caught = { qb: pass.qb };
       if (m.userSide === r.side) m.user = r;
+      else defendWith(m, r);
       if (r.isPlayer || m.rng() < 0.5)
         m.emit({
           side: r.side,
@@ -447,7 +533,7 @@ function resolveCatch(m) {
 
 function pullFlag(m, a, c, user = false) {
   a.cool = 0.45;
-  if (dist(a, c) > (user ? 1.05 : 0.75)) {
+  if (dist(a, c) > (user ? 1.05 * m.v : 0.75 * m.k)) {
     if (user) a.stun = 0.25;
     return false;
   }
@@ -455,11 +541,9 @@ function pullFlag(m, a, c, user = false) {
     a.stun = 0.4;
     return false;
   }
-  const p = clamp(
-    0.42 + ((stat(a, 'AGI') + stat(a, 'HND')) / 2 - stat(c, 'AGI')) / 110 + (user ? 0.12 : 0),
-    0.2,
-    0.9,
-  );
+  // your teammates pull a little surer, so one slip of yours isn't always a touchdown
+  const help = user ? 0.12 : a.side === m.userSide ? 0.2 : 0;
+  const p = clamp(0.42 + ((stat(a, 'AGI') + stat(a, 'HND')) / 2 - stat(c, 'AGI')) / 110 + help, 0.2, 0.9);
   if (m.rng() < p) {
     const S = m.s;
     const behind = (c.x - S.los) * dirOf(S.off) < 0 && c === S.play.qb && !S.play.pick;
@@ -480,12 +564,12 @@ function pullFlag(m, a, c, user = false) {
   return false;
 }
 
-function runnerChecks(m) {
+function runnerChecks(m, dt) {
   const S = m.s;
   const P = S.play;
   const c = m.ball.owner;
   const { f } = m;
-  if (c.ai.juke > 0) c.ai.juke -= 1 / 30;
+  if (c.ai.juke > 0) c.ai.juke -= dt;
   const d = dirOf(c.side);
   if (c === P.qb && !P.pick && (c.x - S.los) * dirOf(S.off) > 0.05) P.crossed = true;
   // touchdown?
@@ -582,7 +666,7 @@ function downAt(m, x, c) {
     };
     return;
   }
-  const gained = Math.round(((x - S.los) * dirOf(off)) / YD);
+  const gained = Math.round(((x - S.los) * dirOf(off)) / m.size.yard);
   deadBall(m, x, `${c.name} is down. ${gained >= 0 ? `Gain of ${gained}` : `Loss of ${-gained}`}.`);
 }
 
@@ -675,7 +759,7 @@ function ai(m, dt) {
         go(a, P.pass.x, P.pass.z, 1.3);
         continue;
       }
-      if (a.side !== off && (a.ai.cover === P.pass.to || dist(a, { x: P.pass.x, z: P.pass.z }) < 3)) {
+      if (a.side !== off && (a.ai.cover === P.pass.to || dist(a, { x: P.pass.x, z: P.pass.z }) < 3 * m.k)) {
         if (P.t > a.ai.react) go(a, P.pass.x, P.pass.z, 1.3);
         continue;
       }
@@ -684,7 +768,7 @@ function ai(m, dt) {
       // chase the runner (with a little lead) and pull the flag
       const runs = carrier !== P.qb || P.crossed || P.pick || a.ai.role === 'rush';
       if (runs || P.t > RUSH_WAIT) {
-        const t = clamp(dist(a, carrier) / 9, 0, 0.5);
+        const t = clamp(dist(a, carrier) / (9 * m.v), 0, 0.5);
         const lp = lead(carrier, t);
         if (a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb && !P.crossed) {
           go(a, a.ai.spot.x, a.ai.spot.z, 0.5); // counting...
@@ -693,7 +777,7 @@ function ai(m, dt) {
         } else go(a, lp.x, lp.z, 1.3);
         if (
           a.cool <= 0 &&
-          dist(a, carrier) < 0.75 &&
+          dist(a, carrier) < 0.75 * m.k &&
           !(a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb)
         ) {
           if (m.rng() < 0.4) pullFlag(m, a, carrier);
@@ -720,8 +804,8 @@ function ai(m, dt) {
       else if (carrier) go(a, carrier.x, carrier.z, 1.3);
     } else {
       // safety: stay deep, drift toward the ball
-      const deep1 = S.los - d * 4.2;
-      const deep2 = b.x - d * 3;
+      const deep1 = S.los - d * 4.2 * m.k;
+      const deep2 = b.x - d * 3 * m.k;
       go(a, deep1 * d < deep2 * d ? deep1 : deep2, m.f.cz + (b.z - m.f.cz) * 0.5, 0.8);
     }
   }
@@ -741,10 +825,10 @@ function runRoute(m, a) {
   const inward = -Math.sign(st.z - m.f.cz || 1);
   const i = Math.min(a.ai.wp || 0, route.length - 1);
   const [dx, dz] = route[i];
-  const tx = st.x + d * dx;
+  const tx = st.x + d * dx * m.k;
   // dz < 0 means "toward the middle", dz > 0 "toward the sideline"
   const tz2 = clamp(
-    st.z + (dz < 0 ? inward * -dz : -inward * dz),
+    st.z + (dz < 0 ? inward * -dz : -inward * dz) * m.k,
     m.f.cz - m.f.W / 2 + 0.5,
     m.f.cz + m.f.W / 2 - 0.5,
   );
@@ -764,7 +848,7 @@ function qbAI(m, a, dt) {
   const d = dirOf(a.side);
   a.ai.hold = (a.ai.hold ?? 1.2 + m.rng() * 1.3) - dt;
   // drop back a step
-  go(a, S.los - d * 1.6, a.z, 0.5);
+  go(a, S.los - d * 1.6 * m.k, a.z, 0.5);
   if (S.call === 'run' && P.t > 0.3) {
     handoff(m, a);
     return;
@@ -806,17 +890,19 @@ function hintFor(m) {
   const u = m.user;
   if (!u || !m.userSide) return '';
   if (S.phase === 'presnap' || S.phase === 'huddle') {
-    if (S.off === m.userSide) return S.phase === 'presnap' ? 'Press Space to snap the ball!' : 'Lining up...';
-    return `Defense! You're ${u.name}. Pull the ball carrier's flag with Space.`;
+    if (S.off === m.userSide)
+      return S.phase === 'presnap' ? '{shoot} to snap the ball!' : 'Lining up... {shoot} to hurry up';
+    return `Defense! You're ${u.name}. Pull the ball carrier's flag with {shoot}.`;
   }
   const P = S.play;
   if (!P) return '';
-  if (m.ball.owner === u && u === P.qb && !P.crossed && !P.thrown)
-    return 'E throw to 🎯 (aim with the stick) · Space hand off · or run it past the line';
-  if (m.ball.owner === u) return 'Run! Space juke · Shift sprint';
+  if (canThrow(m, u))
+    return `{throw} throw to that kid · {pass} throw to 🎯${canHandOff(m, u) ? ' · {shoot} hand off' : ''} · or run past the line`;
+  if (m.ball.owner === u) return 'Run! {shoot} juke · {sprint} sprint';
   if (m.ball.owner && m.ball.owner.side !== u.side)
-    return 'Space pull the flag · E switch player · Shift sprint';
-  return 'Shift sprint · E switch player';
+    return '{shoot} pull the flag · {pass} switch player · {sprint} sprint';
+  if (P.pass && P.pass.to === u) return 'You run to the ball by yourself. Get ready to sprint!';
+  return m.userSide === S.off ? '' : '{sprint} sprint · {pass} switch player';
 }
 
 function ordinal(n) {

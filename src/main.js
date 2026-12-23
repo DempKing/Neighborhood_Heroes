@@ -1,12 +1,14 @@
 // Boot: 3D engine, title screen, creator, then the game.
 import { applyKnowledge, knowledgeOn } from './game/knowledge.js';
 import { ensureSeason } from './game/league.js';
+import { HILLTOP_TEAM } from './game/rivalry.js';
 import { loadSlot, newGame, saveToStorage } from './game/state.js';
 import { setVolume, startMusic } from './ui/audio.js';
 import { showcaseArena, showCreator, showTitle, stopTitleBackdrop } from './ui/creator.js';
 import { $, clear, closeAllModals, modal } from './ui/dom.js';
 import { Game } from './ui/game.js';
 import { setupInput } from './ui/input.js';
+import { playMatch } from './ui/match.js';
 import { openTalk } from './ui/talk.js';
 import { Engine } from './world2d/engine.js';
 import { buildVenue } from './world2d/scenes.js';
@@ -32,6 +34,15 @@ window.__bl = {
   arena: (sport) => showcaseArena(engine, sport),
   /** Open a conversation with a kid by id (needs a game in progress). */
   talk: (id) => openTalk(window.__game, id),
+  /** Play a match of any sport right now (needs a game in progress). `home` puts it on your own field. */
+  match(sport, home = false) {
+    const s = game.state;
+    s.team.sport = sport;
+    if (s.team.roster.length < 9) s.team.roster = ['PLAYER', ...game.debugEligibleFreeAgents(11)];
+    const names = home ? [s.team.name, HILLTOP_TEAM] : [HILLTOP_TEAM, s.team.name];
+    const g = { home: names[0], away: names[1], crestCup: true, playoff: 'Crest Cup', result: null };
+    playMatch(game, g, HILLTOP_TEAM, 4);
+  },
   /** Show a sport's field at an upgrade tier (0-4) from above. */
   venue(sport, tier = 2) {
     const ups = Object.fromEntries(
