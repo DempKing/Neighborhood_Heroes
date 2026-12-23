@@ -1052,61 +1052,261 @@ table.list tr.click:hover {
   margin-top: 2px;
   min-height: 22px;
 }
-.play-help {
-  position: absolute;
-  bottom: 120px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9;
-  font-size: 14px;
-  padding: 10px 14px;
+.play-howto {
   display: grid;
-  gap: 2px;
-  text-align: center;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.play-targets {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  gap: 8px;
+}
+.play-targets.hidden {
+  display: none;
+}
+.play-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 12px 4px 6px;
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.play-target b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--paper-2);
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+.play-target.open {
+  background: #d9f2c4;
+}
+.play-target.open b {
+  background: var(--grass-2);
+  color: #fff;
+}
+.play-edges {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+.play-edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.play-edge.mark,
+.play-edge.ball,
+.play-edge.you {
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  font-size: 16px;
+  opacity: 1;
+}
+.play-edge.you {
+  background: var(--sun);
+}
+/* the point of the pin, turned toward whatever is off screen */
+.play-edge i {
+  position: absolute;
+  inset: -3px;
+  transform: rotate(var(--turn));
+}
+.play-edge i::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-top: -7px;
+  border: 7px solid transparent;
+  border-left: 9px solid var(--ink);
+  border-right: 0;
+}
+.play-edge.hidden {
+  display: none;
 }
 .play-touch {
   display: none;
 }
 body.input-touch .play-touch {
   position: absolute;
-  right: 18px;
-  bottom: 140px;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 196px;
+  height: 178px;
   z-index: 12;
-  display: grid;
-  grid-template-columns: 74px 74px;
-  gap: 12px;
+  display: block;
+  pointer-events: none;
 }
 .play-tbtn {
-  width: 74px;
-  height: 74px;
+  position: absolute;
+  pointer-events: auto;
   border-radius: 50%;
   border: 4px solid var(--ink);
   font-family: var(--font-display);
   font-size: 14px;
+  line-height: 1;
   color: #fff;
   box-shadow: var(--shadow);
+  opacity: 0.9;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.play-tbtn.pass {
-  background: var(--sky);
-}
+/* the main action sits under the thumb; the others are a short roll away */
 .play-tbtn.shoot {
+  right: 0;
+  bottom: 0;
+  width: 98px;
+  height: 98px;
+  font-size: 17px;
   background: var(--red);
 }
+.play-tbtn.pass {
+  right: 106px;
+  bottom: 6px;
+  width: 80px;
+  height: 80px;
+  background: var(--sky);
+}
 .play-tbtn.sprint {
-  grid-column: span 2;
-  width: auto;
-  height: 44px;
-  border-radius: 22px;
+  right: 6px;
+  bottom: 108px;
+  width: 104px;
+  height: 48px;
+  border-radius: 24px;
   background: var(--orange);
 }
 .play-tbtn.down {
-  transform: translateY(4px);
+  transform: scale(0.93);
+  opacity: 1;
   box-shadow: none;
 }
-body.input-touch .play-help,
-body.input-touch .play-hint {
+.play-tbtn.hidden {
   display: none;
+}
+.play-tbtn.off {
+  opacity: 0.25;
+}
+.stick-zone.sprint .stick-base {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 6px rgba(255, 140, 40, 0.45);
+}
+/* on touch screens the info card is a slim strip between the thumbs and never catches a touch */
+body.input-touch .play-bottom {
+  pointer-events: none;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(420px, calc(100vw - 440px));
+  padding: 4px 10px;
+  opacity: 0.92;
+}
+body.input-touch .play-bottom .play-hint,
+body.input-touch .play-bottom .play-line {
+  font-size: 12px;
+  line-height: 1.25;
+  min-height: 0;
+}
+body.input-touch .play-bottom .play-who {
+  font-size: 13px;
+}
+body.input-touch .play-bottom .play-stamina {
+  flex: 1 1 60px;
+}
+body.input-touch .play-hud {
+  top: max(6px, env(safe-area-inset-top));
+  flex-wrap: nowrap;
+}
+body.input-touch .play-hud .sim {
+  display: none; /* still in the pause menu, away from quick thumbs */
+}
+body.input-touch .play-score {
+  font-size: 20px;
+  padding: 2px 10px;
+  gap: 7px;
+}
+body.input-touch .play-score .team {
+  font-size: 12px;
+  max-width: 92px;
+}
+body.input-touch .play-time {
+  white-space: nowrap;
+}
+body.input-touch .play-meter {
+  bottom: 92px;
+}
+body.input-touch .play-hud .btn {
+  white-space: nowrap;
+}
+body.input-touch .play-targets {
+  bottom: 96px;
+  gap: 6px;
+}
+body.input-touch .play-target {
+  padding: 3px 8px 3px 4px;
+  font-size: 12px;
+}
+@media (orientation: portrait) {
+  /* there's room above the field, so nothing covers the play */
+  body.input-touch .play-bottom {
+    bottom: auto;
+    top: calc(max(6px, env(safe-area-inset-top)) + 48px);
+    width: calc(100vw - 20px);
+  }
+  body.input-touch .play-targets {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 186px);
+    width: calc(100vw - 16px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  body.input-touch .play-score .team {
+    max-width: 62px;
+  }
+  body.input-touch .play-banner {
+    font-size: 34px;
+  }
+  body.input-touch .play-meter {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 196px);
+  }
 }
 
 /* classroom & stand panels */

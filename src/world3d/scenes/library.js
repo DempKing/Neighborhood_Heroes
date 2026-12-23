@@ -180,7 +180,8 @@ export function buildLibrary() {
   b.box(2.4, 0.08, 10, '#cfcac0', 0, 0, 24, { mat: 'concrete' });
   // bike rack: a row of steel hoops
   for (let k = 0; k < 4; k++) {
-    for (const dz of [-0.45, 0.45]) b.cyl(0.035, 0.035, 0.8, '#a9b4c2', 5 + k * 0.6, 0, 20 + dz, { mat: 'metal' });
+    for (const dz of [-0.45, 0.45])
+      b.cyl(0.035, 0.035, 0.8, '#a9b4c2', 5 + k * 0.6, 0, 20 + dz, { mat: 'metal' });
     b.box(0.07, 0.07, 0.97, '#a9b4c2', 5 + k * 0.6, 0.78, 20, { mat: 'metal' });
   }
   act(sc, 'exit', 0, 28, 'Leave the library (Town Map)', {}, 2.6);

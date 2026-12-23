@@ -4,6 +4,7 @@
 // rules and AI on top. Nothing here touches the screen: the UI copies actor and
 // ball positions onto the sprites every frame, so a whole match can also be run
 // headless (tests, or "sim the rest").
+import { fieldSizes, scaleOf } from '../../data/fieldSizes.js';
 import { clamp, mulberry32 } from '../rng.js';
 
 export const other = (side) => (side === 'home' ? 'away' : 'home');
@@ -18,7 +19,15 @@ export const stat = (a, k) => (a && a.stats && a.stats[k] != null ? a.stats[k] :
  */
 export function createLive(opts) {
   const rng = mulberry32((opts.seed || 1) >>> 0);
+  // Bigger fields: distances grow by k, and kids and the ball move faster by v = sqrt(k)
+  // (so a run takes a bit longer, a ball's arc keeps its shape, and gravity stays honest).
+  // Reaching distances (tackles, catches, steals) don't grow: the kids are the same size.
+  const k = scaleOf(opts.f);
+  const v = Math.sqrt(k);
   const m = {
+    k,
+    v,
+    size: fieldSizes(opts.sport, opts.f.L),
     sport: opts.sport,
     f: opts.f,
     rng,
@@ -31,8 +40,10 @@ export function createLive(opts) {
     userSide: opts.userSide || null,
     playerSide: opts.playerSide || null,
     user: null,
-    input: { mx: 0, mz: 0, sprint: false },
-    actions: [],
+    // stick, sprint, and whether the shoot / pass buttons are held down right now
+    input: { mx: 0, mz: 0, sprint: false, shoot: false, pass: false },
+    actions: [], // button presses since the last step: 'shoot', 'pass', 'switch', 'throw:2', and 'shoot-up' on release
+    early: new Map(), // presses that came a moment too soon -> when they expire (see keepPress)
     over: false,
     clock: '',
     period: '',
@@ -79,7 +90,7 @@ export function createLive(opts) {
         dvz: 0,
         rot: side === 'home' ? Math.PI / 2 : -Math.PI / 2,
         anim: 'stand',
-        speed: 3.1 + (spd / 100) * 1.7,
+        speed: (3.1 + (spd / 100) * 1.7) * v,
         stamina: 1,
         sprint: false,
         stun: 0,
@@ -116,12 +127,69 @@ export function pickUser(m, filter = m.rules.userFilter || (() => true)) {
   return m.user;
 }
 
-/** Hands control to the teammate nearest the ball (or a spot). */
+/**
+ * Hands control to the teammate nearest the ball (or a spot). Pressing again right
+ * away moves on to the next nearest instead of bouncing between the same two kids.
+ */
 export function switchUser(m, filter = m.rules.userFilter || (() => true), spot = m.ball) {
   if (!m.userSide) return;
+  if (!m.switched || m.t - m.switched.t > 1.5) m.switched = { seen: new Set() };
+  m.switched.t = m.t;
+  m.switched.seen.add(m.user);
   const mates = m.team(m.userSide).filter((a) => a !== m.user && filter(a));
-  const best = nearest(mates, spot.x, spot.z);
+  const best = nearest(
+    mates.filter((a) => !m.switched.seen.has(a)),
+    spot.x,
+    spot.z,
+  );
   if (best) m.user = best;
+  else {
+    m.switched = null; // been through everybody: start over
+    m.user = nearest(mates, spot.x, spot.z) || m.user;
+  }
+}
+
+/** The other team just got the ball: if your kid is far from it, you get the closest defender. */
+export function defendWith(m, spot, far = 5, filter = m.rules.userFilter || (() => true)) {
+  if (!m.userSide || !m.user || dist(m.user, spot) <= far) return;
+  m.user = nearest(m.team(m.userSide).filter(filter), spot.x, spot.z) || m.user;
+}
+
+/** Remembers a button pressed a moment too early (mid-stumble, ball on its way) and tries it again. */
+export function keepPress(m, act, ttl = 0.3) {
+  m.early.set(act, m.tried.get(act) ?? m.t + ttl);
+}
+
+/** The direction being held, as a unit vector, or null when the stick is neutral. */
+export function stickOf(m) {
+  const len = Math.hypot(m.input.mx, m.input.mz);
+  return len > 0.3 ? { x: m.input.mx / len, z: m.input.mz / len } : null;
+}
+
+/** Where a pass goes: the way you're holding, or the way you're facing. */
+export const aimOf = (m, a) => stickOf(m) || { x: Math.sin(a.rot), z: Math.cos(a.rot) };
+
+/**
+ * You just passed: you are the receiver now. They run onto the ball by themselves
+ * until you let go of the stick you aimed with, or push it somewhere new.
+ */
+export function controlReceiver(m, t) {
+  m.user = t;
+  m.assist = { who: t, stick: stickOf(m) };
+}
+
+/** Is the receiver still running onto the pass by themselves? */
+export function assisted(m, a) {
+  const as = m.assist;
+  if (!as || as.who !== a) return false;
+  const now = stickOf(m);
+  if (!now) {
+    as.stick = null;
+    return true;
+  }
+  if (as.stick && now.x * as.stick.x + now.z * as.stick.z > 0.6) return true;
+  m.assist = null; // steering for real
+  return false;
 }
 
 export function nearest(list, x, z, skip = null) {
@@ -188,12 +256,13 @@ export function moveActors(m, dt, bounds) {
     let sp = a.speed * (a.slow || 1);
     if (a.sprint && a.stamina > 0.04 && (a.dvx || a.dvz)) {
       sp *= 1.38;
-      a.stamina = Math.max(0, a.stamina - dt * (0.22 - stat(a, 'STA') / 1000));
+      a.stamina = Math.max(0, a.stamina - (dt / m.v) * (0.22 - stat(a, 'STA') / 1000));
     } else a.stamina = Math.min(1, a.stamina + dt * (0.07 + stat(a, 'STA') / 1500));
     if (a.stun > 0) sp *= 0.15;
     const tx = a.dvx * sp;
     const tz = a.dvz * sp;
-    const acc = 16 + stat(a, 'AGI') / 6;
+    // the kid you control starts, stops and turns much faster, so the stick feels direct
+    const acc = m.v * (16 + stat(a, 'AGI') / 6) * (a === m.user && m.userSide ? 2.4 : 1);
     const ddx = tx - a.vx;
     const ddz = tz - a.vz;
     const dd = Math.hypot(ddx, ddz);
@@ -218,7 +287,7 @@ export function moveActors(m, dt, bounds) {
       a.y = Math.max(0, a.y + a.vy * dt);
       if (a.y === 0) a.vy = 0;
     }
-    a.anim = a.pose || (v > 4.2 ? 'run' : v > 0.35 ? 'walk' : 'stand');
+    a.anim = a.pose || (v > 4.2 * m.v ? 'run' : v > 0.35 ? 'walk' : 'stand');
   }
   // kids don't stand inside each other
   const n = m.actors.length;
@@ -334,8 +403,8 @@ export function passTarget(m, a, wantDir = null, filter = () => true) {
     let s;
     if (wantDir) {
       const cos = (dx * wantDir.x + dz * wantDir.z) / dd;
-      s = cos * 3 - dd / 12;
-    } else s = Math.min(4, openness(m, t)) + ((dx * d) / dd) * 0.8 - dd / 10;
+      s = cos * 3 - dd / (12 * m.k);
+    } else s = Math.min(4, openness(m, t)) + ((dx * d) / dd) * 0.8 - dd / (10 * m.k);
     if (s > bs) {
       bs = s;
       best = t;
@@ -367,8 +436,13 @@ export function step(m, dt) {
     m.banner.ttl -= dt;
     if (m.banner.ttl <= 0) m.banner = null;
   }
-  const acts = m.actions;
+  const fresh = m.actions;
   m.actions = [];
+  // presses that came too early get another go, unless the same button was pressed again
+  m.tried = m.early;
+  m.early = new Map();
+  for (const [act, until] of m.tried) if (until < m.t || fresh.includes(act)) m.tried.delete(act);
+  const acts = [...m.tried.keys(), ...fresh];
   m.rules.update(m, dt, acts);
 }
 

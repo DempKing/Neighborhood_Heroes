@@ -6,9 +6,16 @@ import { simGame } from '../game/league.js';
 import { RULES, createLive, resultOf, step } from '../game/play/index.js';
 import { crowdCheer, sfx } from './audio.js';
 import { $, btn, h, modal, modalOpen } from './dom.js';
+import { SPRINT_PUSH, inputMode } from './input.js';
 import { playCamera } from './playCamera.js';
+import { createEdgeArrows } from './playEdges.js';
+import { fillKeys, howToPlay, seenHowTo } from './playHelp.js';
 
 const STEP = 1 / 60;
+/** Only touches the page when the text really changed (this runs every frame). */
+const setText = (el, text) => {
+  if (el.textContent !== String(text)) el.textContent = text;
+};
 
 /**
  * Plays a match live. Resolves with a result shaped like the simulator's
@@ -20,7 +27,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
   const f = game.desc.fieldInfo;
   const rules = RULES[sport];
   const m = createLive({ sport, f, sides, playerSide, userSide: playerSide, seed, rules });
-  game.livePlay = true;
+  game.livePlay = m; // truthy while a match is being played (and handy for debugging)
 
   // HUD
   const homeScore = h('b', {}, '0');
@@ -37,8 +44,8 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     h('span', { class: `team ${playerSide === 'away' ? 'mine' : ''}` }, sbNames[1]),
     h('span', { class: 'play-time' }, clockEl, periodEl),
   );
-  const pauseBtn = btn('⏸ Pause', () => openPause(), 'small white');
-  const simBtn = btn('Sim the rest ⏭', () => simRest(), 'small red');
+  const pauseBtn = btn('⏸ Pause', () => openPause(), 'small white pause');
+  const simBtn = btn('Sim the rest ⏭', () => simRest(), 'small red sim');
   const top = h('div', { class: 'play-hud' }, scoreboard, h('div', { class: 'btn-row' }, pauseBtn, simBtn));
   const bannerEl = h('div', { class: 'play-banner' });
   const meterFill = h('i');
@@ -56,73 +63,132 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     hintEl,
     lineEl,
   );
-  // touch buttons (shown only with touch controls)
-  const touchKey = (code, label, cls) => {
-    const b = h('button', { class: `play-tbtn ${cls}` }, label);
+  // Buttons. The keyboard, the controller (which sends key events) and the touch
+  // buttons all go through press / release, so holding works the same on each.
+  let paused = false;
+  let resumedAt = 0;
+  const resume = () => {
+    paused = false;
+    resumedAt = performance.now();
+  };
+  const held = { shoot: new Set(), pass: new Set() };
+  const press = (act, src) => {
+    if (paused || modalOpen()) return;
+    held[act]?.add(src);
+    m.actions.push(act);
+  };
+  const release = (act, src) => {
+    if (!held[act]?.delete(src) || held[act].size) return;
+    if (!paused) m.actions.push(`${act}-up`);
+  };
+  const letGoOfAll = () => {
+    held.shoot.clear();
+    held.pass.clear();
+    sprintBtn.classList.remove('down');
+    touchSprint = false;
+  };
+  let touchSprint = false;
+  const touchButton = (cls, label, down, up) => {
+    const b = h('button', { class: `play-tbtn ${cls}`, 'aria-label': cls }, label);
     b.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      try {
+        b.setPointerCapture(ev.pointerId); // a thumb that slides off still counts as holding
+      } catch {
+        /* synthetic or already-released pointer */
+      }
       b.classList.add('down');
-      if (code === 'ShiftLeft') e.keys.add('ShiftLeft');
-      else queue(code === 'KeyE' ? 'pass' : 'shoot');
+      down();
     });
-    const up = () => {
+    const off = () => {
       b.classList.remove('down');
-      if (code === 'ShiftLeft') e.keys.delete('ShiftLeft');
+      up?.();
     };
-    b.addEventListener('pointerup', up);
-    b.addEventListener('pointercancel', up);
-    b.addEventListener('pointerleave', up);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('contextmenu', (ev) => ev.preventDefault());
     return b;
   };
   const passLbl = h('span', {}, 'PASS');
   const shootLbl = h('span', {}, 'SHOOT');
-  const touchPad = h(
-    'div',
-    { class: 'play-touch' },
-    touchKey('ShiftLeft', 'SPRINT', 'sprint'),
-    (() => {
-      const b = touchKey('KeyE', '', 'pass');
-      b.append(passLbl);
-      return b;
-    })(),
-    (() => {
-      const b = touchKey('Space', '', 'shoot');
-      b.append(shootLbl);
-      return b;
-    })(),
+  const sprintBtn = touchButton(
+    'sprint',
+    'SPRINT',
+    () => (touchSprint = true),
+    () => (touchSprint = false),
   );
-  const help = h(
-    'div',
-    { class: 'play-help card' },
-    h('b', {}, 'How to play'),
-    h('div', {}, 'Move: WASD / arrows / left stick. Sprint: Shift (RT).'),
-    h('div', {}, 'E (A button): pass / switch player. Space (X button): shoot / tackle / swing.'),
-    h('div', {}, 'Esc (B button): pause.'),
+  const passBtn = touchButton(
+    'pass',
+    passLbl,
+    () => press('pass', 'touch'),
+    () => release('pass', 'touch'),
   );
-  $('#app').append(top, bannerEl, meterEl, bottom, touchPad, help);
-  setTimeout(() => help.remove(), 7000);
+  const shootBtn = touchButton(
+    'shoot',
+    shootLbl,
+    () => press('shoot', 'touch'),
+    () => release('shoot', 'touch'),
+  );
+  if (sport === 'baseball') sprintBtn.classList.add('hidden'); // kids always run flat out there
+  const touchPad = h('div', { class: 'play-touch' }, sprintBtn, passBtn, shootBtn);
+  // football: one button per receiver, tap it to throw to that kid
+  const targetsEl = h('div', { class: 'play-targets hidden' });
+  let targetsFor = null;
+  const drawTargets = () => {
+    targetsEl.classList.toggle('hidden', !m.targets);
+    if (targetsFor !== m.targets) {
+      targetsFor = m.targets;
+      targetsEl.replaceChildren(
+        ...(m.targets || []).map((t) => {
+          const b = h('button', { class: 'play-target' }, h('b', {}, `${t.n}`), h('span', {}, t.a.name));
+          b.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            press(`throw:${t.n}`, 'touch');
+          });
+          return b;
+        }),
+      );
+    }
+    (m.targets || []).forEach((t, i) => targetsEl.children[i].classList.toggle('open', t.open));
+  };
+  const edges = createEdgeArrows();
+  $('#app').append(edges.el, top, bannerEl, meterEl, bottom, targetsEl, touchPad);
   $('#hud').style.display = 'none';
 
-  // Input
-  const queue = (act) => {
-    if (paused || modalOpen()) return;
-    m.actions.push(act);
+  const KEYS = {
+    Space: 'shoot',
+    KeyK: 'shoot',
+    KeyE: 'pass',
+    KeyJ: 'pass',
+    KeyQ: 'switch',
   };
-  let paused = false;
   const onKey = (ev) => {
     if (ev.target && /input|textarea|select/i.test(ev.target.tagName)) return;
     if (ev.code === 'Escape') {
-      if (!paused && !modalOpen()) openPause();
+      // (the Escape that just closed the pause menu gets here too)
+      if (!paused && !modalOpen() && performance.now() - resumedAt > 60) openPause();
       return;
     }
-    if (ev.repeat) return;
-    if (ev.code === 'Space' || ev.code === 'KeyK') {
-      ev.preventDefault();
-      queue('shoot');
-    } else if (ev.code === 'KeyE' || ev.code === 'KeyJ' || ev.code === 'KeyQ') queue('pass');
+    const num = /^(?:Digit|Numpad)([1-9])$/.exec(ev.code);
+    const act = KEYS[ev.code] || (num && `throw:${num[1]}`);
+    if (!act || modalOpen()) return;
+    ev.preventDefault(); // Space would also press whichever button was clicked last
+    if (!ev.repeat) press(act, ev.code);
+  };
+  const onKeyUp = (ev) => {
+    const act = KEYS[ev.code];
+    if (act) release(act, ev.code);
+  };
+  // switching apps or answering a call pauses the game
+  const onHide = () => {
+    if (document.visibilityState === 'hidden' && !paused && !modalOpen()) openPause();
   };
   window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', letGoOfAll);
+  document.addEventListener('visibilitychange', onHide);
   const readInput = () => {
     let mx = 0;
     let mz = 0;
@@ -131,14 +197,15 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     if (k.has('KeyS') || k.has('ArrowDown')) mz += 1;
     if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
-    let sprint = k.has('ShiftLeft') || k.has('ShiftRight');
+    let sprint = touchSprint || k.has('ShiftLeft') || k.has('ShiftRight');
     const a = e.analog;
     if (!mx && !mz && a && Math.hypot(a.x, a.y) > 0.18) {
       mx = a.x;
       mz = a.y;
-      sprint = sprint || !!a.run || (a.autoRun && Math.hypot(a.x, a.y) > 0.92);
+      // on touch, pushing well past the ring sprints (just reaching the edge is a normal run)
+      sprint = sprint || !!a.run || a.push > SPRINT_PUSH;
     }
-    m.input = { mx, mz, sprint };
+    m.input = { mx, mz, sprint, shoot: held.shoot.size > 0, pass: held.pass.size > 0 };
   };
 
   // Events: ticker, scoreboard, crowd
@@ -159,29 +226,41 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
   let lastOwner = null;
   let done = false;
   let resolveFn;
+  // The match runs in fixed steps; drawing in between them keeps motion smooth at any frame rate.
+  const remember = () => {
+    for (const o of [...m.actors, m.ball]) o.was = { x: o.x, y: o.y, z: o.z };
+  };
+  const drawAt = (o, k) => {
+    const w = o.was;
+    if (!w || Math.hypot(o.x - w.x, o.z - w.z) > 0.8) return o; // jumped to a new spot
+    return { x: w.x + (o.x - w.x) * k, y: w.y + (o.y - w.y) * k, z: w.z + (o.z - w.z) * k };
+  };
   const syncSprites = () => {
+    const k = Math.min(1, acc / STEP);
     for (const a of m.actors) {
       const n = e.npc(a.nid);
       if (!n) continue;
       const r = n.char.root;
-      r.position.set(a.x, a.y, a.z);
+      const at = drawAt(a, k);
+      r.position.set(at.x, at.y, at.z);
       r.rotation.y = a.rot;
       n.animOverride = a.anim === 'stand' ? 'stand' : a.anim;
       n.alwaysVisible = true;
       const mark = m.tags.get(a);
       const isUser = a === m.user;
       if (!n.baseTag) n.baseTag = n.tag;
-      n.tag = mark ? `${mark} ${a.name}` : isUser ? `▼ ${a.name}` : n.baseTag;
+      n.tag = mark ? (m.targets ? mark : `${mark} ${a.name}`) : isUser ? `▼ ${a.name}` : n.baseTag;
       n.tagColor = isUser ? '#ffd23f' : undefined;
       n.showTag = isUser || !!mark;
     }
     const b = m.ball;
-    ball.position.set(b.x, b.y, b.z);
+    const at = drawAt(b, k);
+    ball.position.set(at.x, at.y, at.z);
     if (!b.owner && Math.hypot(b.vx, b.vz) > 0.5) ball.rotation.x += 0.3;
     if (lastOwner && !b.owner && Math.hypot(b.vx, b.vy, b.vz) > 4) sfx('kick');
     lastOwner = b.owner;
     // ring under the kid you control
-    if (m.user) e.moveMarker = { x: m.user.x, z: m.user.z, t: m.t };
+    if (m.user) e.moveMarker = { ...drawAt(m.user, k), t: m.t };
     else e.moveMarker = null;
   };
   const updater = (dt) => {
@@ -190,6 +269,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
       readInput();
       acc = Math.min(acc + dt, STEP * 5);
       while (acc >= STEP && !m.over) {
+        remember();
         step(m, STEP);
         acc -= STEP;
       }
@@ -197,33 +277,25 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     syncSprites();
     followPlay(dt, m.ball, m.user);
     // HUD
-    homeScore.textContent = m.score[0];
-    awayScore.textContent = m.score[1];
-    clockEl.textContent = m.clock;
-    periodEl.textContent = m.period;
+    setText(homeScore, m.score[0]);
+    setText(awayScore, m.score[1]);
+    setText(clockEl, m.clock);
+    setText(periodEl, m.period);
     const sc = m.score.join('-');
     if (sc !== lastScore) {
       lastScore = sc;
       if (game.desc.setScore) game.desc.setScore(m.score[0], m.score[1], m.clock, sbNames);
     }
-    hintEl.textContent = m.hint;
-    who.textContent = m.user ? `You: ${m.user.name}` : '';
+    const labels = rules.labels(m);
+    setText(hintEl, fillKeys(m.hint, inputMode(), labels));
+    setText(who, m.user ? `You: ${m.user.name}` : '');
     staminaFill.style.width = `${Math.round((m.user ? m.user.stamina : 1) * 100)}%`;
-    const holding = m.user && m.ball.owner === m.user;
-    passLbl.textContent = sport === 'baseball' ? '' : holding ? 'PASS' : 'SWITCH';
-    shootLbl.textContent =
-      sport === 'baseball'
-        ? m.s.def === playerSide
-          ? 'PITCH'
-          : 'SWING'
-        : holding
-          ? 'SHOOT'
-          : sport === 'football'
-            ? 'FLAG'
-            : sport === 'basketball'
-              ? 'STEAL'
-              : 'TACKLE';
-    if (sport === 'football' && holding) shootLbl.textContent = 'JUKE';
+    setText(passLbl, labels.pass || '');
+    setText(shootLbl, labels.shoot || '');
+    passBtn.classList.toggle('off', !labels.pass);
+    shootBtn.classList.toggle('off', !labels.shoot);
+    drawTargets();
+    edges.update(m, (p) => e.toScreen(p.x, p.y + 0.6, p.z));
     if (m.meter) {
       meterEl.classList.remove('hidden');
       meterFill.style.width = `${Math.round(m.meter.v * 100)}%`;
@@ -240,17 +312,33 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
 
   function openPause() {
     paused = true;
+    letGoOfAll();
     modal({
       title: '⏸ Paused',
-      body: `${sbNames[0]} ${m.score[0]} - ${m.score[1]} ${sbNames[1]} (${m.clock})\n\nMove: WASD / arrows / stick · Sprint: Shift\nE: pass / switch player · Space: shoot / tackle / swing`,
+      body: h(
+        'div',
+        {},
+        h('p', {}, `${sbNames[0]} ${m.score[0]} - ${m.score[1]} ${sbNames[1]} (${m.clock})`),
+        howToPlay(sport, inputMode()),
+      ),
       buttons: [
         { label: 'Resume', cls: 'green' },
         { label: 'Sim the rest ⏭', cls: 'red', onClick: () => simRest() },
       ],
-      onClose: () => {
-        paused = false;
-      },
+      onClose: resume,
     });
+  }
+
+  /** The first time you play a sport, its controls come up before the whistle. */
+  function openHowTo() {
+    paused = true;
+    const mo = modal({
+      title: 'How to play',
+      body: howToPlay(sport, inputMode()),
+      buttons: [{ label: "Got it, let's go!", cls: 'green big' }],
+      onClose: resume,
+    });
+    mo.el.querySelector('button').focus(); // Space or Enter starts the game
   }
 
   /** Finish the match with the simulator from where things stand. */
@@ -280,6 +368,9 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     paused = false;
     e.extraUpdaters.delete(updater);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', letGoOfAll);
+    document.removeEventListener('visibilitychange', onHide);
     e.moveMarker = null;
     e.keys.delete('ShiftLeft');
     for (const a of m.actors) {
@@ -290,11 +381,12 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
         n.animOverride = null;
       }
     }
-    for (const el of [top, bannerEl, meterEl, bottom, touchPad, help]) el.remove();
+    for (const el of [edges.el, top, bannerEl, meterEl, bottom, targetsEl, touchPad]) el.remove();
     game.livePlay = false;
     resolveFn(res);
   }
 
+  if (!seenHowTo(sport)) openHowTo();
   return new Promise((res) => {
     resolveFn = res;
   });

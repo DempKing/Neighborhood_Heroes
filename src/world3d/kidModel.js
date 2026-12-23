@@ -748,13 +748,7 @@ function assemble(sp, fav) {
   }
   if (has('bandana')) {
     ring('#e63946', 0.58, 0.96, 0.24);
-    b.add(
-      ORB,
-      '#e63946',
-      [0, torsoLen * 0.88, rz * 0.8],
-      [0.3, 0, 0],
-      [rx * 0.38, torsoLen * 0.1, 0.03 * k],
-    );
+    b.add(ORB, '#e63946', [0, torsoLen * 0.88, rz * 0.8], [0.3, 0, 0], [rx * 0.38, torsoLen * 0.1, 0.03 * k]);
   }
   if (has('whistle')) {
     ring('#2f3350', 0.6, 0.9, 0.06, 0.55);

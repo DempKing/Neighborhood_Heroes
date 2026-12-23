@@ -375,9 +375,9 @@ export function chalkboardTexture(subject = 'Math') {
     History: ['The Pilgrims, 1620', 'Mayflower -> Plymouth', 'Map quiz: 50 states', 'Read ch. 4'],
   }[subject] || ['Welcome back!'];
   ctx.fillStyle = 'rgba(245,245,240,0.92)';
-  ctx.font = 'bold 30px "Comic Sans MS", "Chalkboard SE", cursive';
+  ctx.font = 'bold 30px "Fredoka", sans-serif';
   ctx.fillText(lessons[0], 20, 40);
-  ctx.font = '24px "Comic Sans MS", "Chalkboard SE", cursive';
+  ctx.font = '24px "Fredoka", sans-serif';
   for (let i = 1; i < lessons.length; i++) ctx.fillText(lessons[i], 30 + (i % 2) * 6, 40 + i * 36);
   ctx.strokeStyle = 'rgba(245,245,240,0.7)';
   ctx.lineWidth = 2;
@@ -386,7 +386,7 @@ export function chalkboardTexture(subject = 'Math') {
   ctx.lineTo(20 + ctx.measureText(lessons[0]).width * 1.2, 50);
   ctx.stroke();
   ctx.fillStyle = '#ffd6e0';
-  ctx.font = '22px "Comic Sans MS", cursive';
+  ctx.font = '22px "Fredoka", sans-serif';
   ctx.fillText(':)', 470, 140);
   const t = finish(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -410,7 +410,7 @@ export function subjectPoster(subject, i = 0) {
   if (subject === 'Math') {
     ctx.font = 'bold 34px sans-serif';
     ctx.fillText(i % 2 ? 'TIMES TABLES' : '+  -  x  ÷', 128, 60);
-    ctx.font = 'bold 22px monospace';
+    ctx.font = 'bold 22px "Fredoka", monospace';
     for (let r = 0; r < 5; r++)
       for (let k = 0; k < 4; k++) {
         ctx.fillStyle = pal[(r + k) % pal.length];
@@ -464,7 +464,7 @@ export function posterTexture(seed, kind = 'poster') {
     ctx.fillRect(0, 0, 256, 256);
     ctx.strokeStyle = '#1d4ed8';
     ctx.lineWidth = 3;
-    ctx.font = 'bold 28px "Comic Sans MS", cursive';
+    ctx.font = 'bold 28px "Fredoka", sans-serif';
     ctx.fillStyle = '#1d4ed8';
     const lines = [
       '3 x 4 = 12',

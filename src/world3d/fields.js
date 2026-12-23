@@ -1,16 +1,11 @@
 // Sports fields whose look follows the upgrade tiers (crooked wood goals -> pro).
+import { FIELD_SIZE, fieldSizes } from '../data/fieldSizes.js';
 import { mulberry32 } from '../game/rng.js';
 import { BOX, Builder, CYL, shade, textTexture, TORUS } from './build.js';
 import { bench, bleachers, lawnChair, lemonadeStand } from './props.js';
 import * as THREE from 'three';
 
-/** Field sizes per sport. */
-export const FIELD_SIZE = {
-  soccer: { L: 40, W: 24 },
-  basketball: { L: 26, W: 14 },
-  baseball: { L: 34, W: 38 },
-  football: { L: 46, W: 20 },
-};
+export { FIELD_SIZE };
 
 /** Build a field centered at (cx, cz), long axis along x. Returns { group, colliders, info, setScore }. */
 export function buildField(sport, up, colors, cx, cz, opts = {}) {
@@ -18,6 +13,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
   const b = new Builder();
   const rng = mulberry32(42);
   const { L, W } = FIELD_SIZE[sport];
+  const D = fieldSizes(sport);
   const lineTier = up.lines || 0;
   const lineCol = lineTier === 0 ? '#f7f3e8' : '#ffffff';
   const lw = lineTier >= 2 ? 0.14 : 0.1;
@@ -88,13 +84,13 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     if (wood) b.box(L + 2.4, 0.03, W + 2.4, colors[0], cx, 0, cz, { mat: 'paint' });
     rect(cx - L / 2, cz - W / 2, cx + L / 2, cz + W / 2);
     line(cx, cz - W / 2, cx, cz + W / 2);
-    arc(cx, cz, 1.15);
-    arc(cx, cz, 0.4, 0, Math.PI * 2, 12);
+    arc(cx, cz, D.circle);
+    arc(cx, cz, D.circle * 0.35, 0, Math.PI * 2, 12);
     for (const sx of [-1, 1]) {
       const bx = cx + (sx * L) / 2; // baseline
-      const rimX = bx - sx * 1.0;
-      const laneL = 3.6;
-      const laneW = 3.1;
+      const rimX = bx - sx * D.rimIn;
+      const laneL = D.laneLength;
+      const laneW = D.laneWidth;
       if (lineTier >= 2)
         b.box(
           laneL,
@@ -110,30 +106,30 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
       arc(
         bx - sx * laneL,
         cz,
-        1.15,
+        D.circle,
         sx < 0 ? -Math.PI / 2 : Math.PI / 2,
         sx < 0 ? Math.PI / 2 : Math.PI * 1.5,
         14,
       );
       // three-point line: straight corners + arc
-      const r3 = 4.5;
-      const cz3 = 4.2;
+      const r3 = D.threeR;
+      const cz3 = D.threeCorner;
       const cornerLen = Math.sqrt(Math.max(0, r3 * r3 - cz3 * cz3));
       for (const sz of [-1, 1]) line(bx, cz + sz * cz3, rimX - sx * cornerLen, cz + sz * cz3);
       const aEdge = Math.asin(cz3 / r3);
       if (sx < 0) arc(rimX, cz, r3, -aEdge, aEdge, 24);
       else arc(rimX, cz, r3, Math.PI - aEdge, Math.PI + aEdge, 24);
       arc(rimX, cz, 0.8, sx < 0 ? -Math.PI / 2 : Math.PI / 2, sx < 0 ? Math.PI / 2 : Math.PI * 1.5, 10);
-      hoop(b, cx + sx * (L / 2 - 0.3), cz, -sx, tierGoals);
+      hoop(b, rimX + sx * 0.85, cz, -sx, tierGoals, D.rimY);
     }
-    if (lineTier >= 4) b.cyl(1.1, 1.1, 0.03, colors[0], cx, 0.04, cz);
-    info.goals = [-1, 1].map((sx) => ({ x: cx + sx * (L / 2 - 1.3), z: cz }));
+    if (lineTier >= 4) b.cyl(D.circle, D.circle, 0.03, colors[0], cx, 0.04, cz);
+    info.goals = [-1, 1].map((sx) => ({ x: cx + sx * (L / 2 - D.rimIn), z: cz }));
   } else if (sport === 'baseball') {
     buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts });
   } else {
     // soccer & football grass with mowing stripes
     const stripe = lineTier >= 2;
-    const stripeW = sport === 'football' ? (L - 4.8) / 20 : L / 12;
+    const stripeW = sport === 'football' ? D.yard * 5 : L / 12;
     b.box(L + 2.4, 0.04, W + 2.4, '#6db54a', cx, 0, cz, {
       mat: 'grass',
       shade: stripe
@@ -153,22 +149,23 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     if (sport === 'soccer') {
       rect(cx - L / 2, cz - W / 2, cx + L / 2, cz + W / 2);
       line(cx, cz - W / 2, cx, cz + W / 2);
-      arc(cx, cz, 2.2);
+      arc(cx, cz, D.circle);
       b.cyl(0.14, 0.14, 0.02, lineCol, cx, 0.06, cz, { mat: 'paint' });
       for (const sx of [-1, 1]) {
         const gx = cx + (sx * L) / 2;
         // penalty area, goal area, spot, arc
-        const pD = 4.2;
-        const pW = 9.6;
-        const gD = 1.4;
-        const gW = 4.4;
+        const pD = D.boxDepth;
+        const pW = D.boxWidth;
+        const gD = D.goalAreaDepth;
+        const gW = D.goalAreaWidth;
+        const pR = D.circle * 0.91;
         rect(Math.min(gx, gx - sx * pD), cz - pW / 2, Math.max(gx, gx - sx * pD), cz + pW / 2);
         rect(Math.min(gx, gx - sx * gD), cz - gW / 2, Math.max(gx, gx - sx * gD), cz + gW / 2);
-        const spotX = gx - sx * 2.9;
+        const spotX = gx - sx * D.spot;
         b.cyl(0.12, 0.12, 0.02, lineCol, spotX, 0.06, cz, { mat: 'paint' });
-        const a = Math.acos((pD - 2.9) / 2.0);
-        if (sx < 0) arc(spotX, cz, 2.0, -a, a, 12);
-        else arc(spotX, cz, 2.0, Math.PI - a, Math.PI + a, 12);
+        const a = Math.acos((pD - D.spot) / pR);
+        if (sx < 0) arc(spotX, cz, pR, -a, a, 12);
+        else arc(spotX, cz, pR, Math.PI - a, Math.PI + a, 12);
         for (const sz of [-1, 1])
           arc(
             gx,
@@ -178,15 +175,15 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
             sx < 0 ? (sz < 0 ? Math.PI / 2 : 0) : sz < 0 ? Math.PI : Math.PI * 1.5,
             6,
           );
-        soccerGoal(b, gx + sx * 0.1, cz, sx, tierGoals, rng);
+        soccerGoal(b, gx + sx * 0.06, cz, sx, tierGoals, rng, D);
       }
       info.goals = [-1, 1].map((sx) => ({ x: cx + sx * (L / 2), z: cz }));
     } else {
       // Gridiron: end zones, goal lines, a yard line every 5 yards, hash marks,
       // painted yard numbers, and a wide white border.
-      const ez = 2.4;
+      const ez = D.endZone;
       const gl = L / 2 - ez; // goal line distance from center
-      const yd = (gl * 2) / 100;
+      const yd = D.yard;
       const border = lineTier >= 2 ? 0.28 : 0.16;
       rect(cx - L / 2, cz - W / 2, cx + L / 2, cz + W / 2, border);
       for (const sx of [-1, 1]) {
@@ -225,8 +222,8 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
         for (let y = 10; y <= 90; y += 10) {
           const label = String(y <= 50 ? y : 100 - y);
           const x = cx - gl + y * yd;
-          paintText(label, x, cz + (W / 2 - 1.5), 0.85, 0, '#ffffff');
-          paintText(label, x, cz - (W / 2 - 1.5), 0.85, Math.PI, '#ffffff');
+          paintText(label, x, cz + (W / 2 - 2.2), 1.3, 0, '#ffffff');
+          paintText(label, x, cz - (W / 2 - 2.2), 1.3, Math.PI, '#ffffff');
         }
       }
       info.goals = [-1, 1].map((sx) => ({ x: cx + sx * (gl + ez / 2), z: cz }));
@@ -277,8 +274,7 @@ export function buildField(sport, up, colors, cx, cz, opts = {}) {
     const bt = up.benches || 0;
     for (const [i, bx] of benchX.entries()) {
       if (bt === 0)
-        for (let k = 0; k < 3; k++)
-          lawnChair(b, bx - 1 + k, sideZ, 0, ['#4cc9f0', '#f72585', '#ffd166'][k]);
+        for (let k = 0; k < 3; k++) lawnChair(b, bx - 1 + k, sideZ, 0, ['#4cc9f0', '#f72585', '#ffd166'][k]);
       else bench(b, bx, sideZ, 0, bt >= 2 ? '#a7b0ba' : '#8d5a3b');
       if (bt >= 3) {
         b.box(2.4, 0.08, 1.2, i === 0 ? colors[0] : '#888888', bx, 1.8, sideZ + 0.1);
@@ -398,24 +394,24 @@ export function scoreboardFace(sb, scale) {
       ctx.lineWidth = 6;
       ctx.strokeRect(3, 3, 250, 122);
       ctx.fillStyle = '#1d3557';
-      ctx.font = 'bold 64px "Comic Sans MS", "Chalkboard SE", cursive';
+      ctx.font = 'bold 64px "Fredoka", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`${h} - ${a}`, 128, 82);
-      ctx.font = '20px "Comic Sans MS", cursive';
+      ctx.font = '20px "Fredoka", sans-serif';
       ctx.fillText(label || 'us vs them', 128, 116);
     } else {
       ctx.fillStyle = sb === 1 ? '#2d6a4f' : '#111111';
       ctx.fillRect(0, 0, 256, 128);
       ctx.fillStyle = sb === 1 ? '#ffffff' : '#ffd23f';
-      ctx.font = 'bold 22px monospace';
+      ctx.font = 'bold 22px "Fredoka", monospace';
       ctx.textAlign = 'center';
       ctx.fillText(names[0].slice(0, 9).toUpperCase(), 64, 30);
       ctx.fillText(names[1].slice(0, 9).toUpperCase(), 192, 30);
-      ctx.font = 'bold 60px monospace';
+      ctx.font = 'bold 60px "Fredoka", monospace';
       ctx.fillStyle = sb === 1 ? '#ffffff' : '#ff5a36';
       ctx.fillText(String(h), 64, 94);
       ctx.fillText(String(a), 192, 94);
-      ctx.font = '18px monospace';
+      ctx.font = '18px "Fredoka", monospace';
       ctx.fillStyle = '#9ad1ff';
       ctx.fillText(label, 128, 120);
     }
@@ -431,10 +427,11 @@ export function scoreboardFace(sb, scale) {
  */
 function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts }) {
   const tier = up.goals || 0;
-  const hx = cx - 14;
+  const D = fieldSizes('baseball');
+  const hx = cx + D.homeX;
   const hz = cz;
-  const bd = 9; // base path
-  const R = opts.fenceR || 27; // outfield fence radius from home
+  const bd = D.basePath; // base path
+  const R = D.fenceR; // outfield fence radius from home
   const dir = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
   const at = (deg, d, off = 0) => {
     const [ux, uz] = dir(deg);
@@ -443,7 +440,7 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
   info.home = { x: hx, z: hz };
   info.fenceR = R;
   info.bases = [at(45, bd), at(0, bd * Math.SQRT2), at(-45, bd)].map(([x, z]) => ({ x, z }));
-  info.mound = { x: hx + bd * 0.707 * 0.95, z: hz };
+  info.mound = { x: hx + D.mound, z: hz };
   // Grass fan out to the fence, then the dirt infield "skin" and the grass infield.
   const fan = (r, col, mat, y) =>
     b.add(
@@ -691,9 +688,9 @@ function buildDiamond({ b, group, line, arc, info, up, colors, cx, cz, rng, opts
 }
 
 /** A soccer goal (better with upgrades). */
-function soccerGoal(b, x, z, sx, tier, rng) {
-  const gw = 3.2;
-  const gh = 1.4;
+function soccerGoal(b, x, z, sx, tier, rng, size) {
+  const gw = size.goalHalf * 2;
+  const gh = size.bar;
   const col = tier === 0 ? '#9c6b3d' : tier === 1 ? '#f8f8f8' : tier === 2 ? '#ff7b00' : '#d0d6dc';
   const wob = tier === 0 ? 0.12 : 0;
   for (const sz of [-1, 1])
@@ -716,7 +713,7 @@ function soccerGoal(b, x, z, sx, tier, rng) {
 }
 
 /** A basketball hoop. */
-function hoop(b, x, z, dir, tier) {
+function hoop(b, x, z, dir, tier, rimY) {
   const poleCol = tier >= 2 ? '#222' : '#8a8f96';
   b.cyl(0.08, 0.1, 3.0, poleCol, x, 0, z, { collide: true });
   if (tier >= 4) b.box(0.4, 1.8, 0.4, '#1d4ed8', x, 0, z);
@@ -725,12 +722,12 @@ function hoop(b, x, z, dir, tier) {
   b.box(0.07, 0.4, 0.55, '#e63946', x + dir * 0.57, 2.45, z, {
     shade: (px, py) => (Math.abs(py) > 0.4 ? null : '#ffffff'),
   });
-  b.add(TORUS, '#ff6b00', [x + dir * 0.85, 2.35, z], [Math.PI / 2, 0, 0], [0.24, 0.24, 0.3]);
+  b.add(TORUS, '#ff6b00', [x + dir * 0.85, rimY, z], [Math.PI / 2, 0, 0], [0.24, 0.24, 0.3]);
   if (tier >= 1)
     b.add(
       new THREE.CylinderGeometry(0.24, 0.15, 0.4, 10, 1, true),
       tier === 1 ? '#a0a6ad' : '#ffffff',
-      [x + dir * 0.85, 2.13, z],
+      [x + dir * 0.85, rimY - 0.22, z],
       [0, 0, 0],
       [1, 1, 1],
     );

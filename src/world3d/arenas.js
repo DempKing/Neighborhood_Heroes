@@ -347,7 +347,7 @@ export function buildArena(sport, colors = ['#e63946', '#ffffff'], label = 'RIVA
   const group = new THREE.Group();
   const b = new Builder('plain');
   const rng = mulberry32(sport.length * 7919);
-  const field = buildField(sport, MAXED, colors, 0, 0, { bare: true, label, fenceR: 22 });
+  const field = buildField(sport, MAXED, colors, 0, 0, { bare: true, label });
   group.add(field.group);
   const seats = [];
   let setScore = () => {};
