@@ -8,6 +8,7 @@ import * as THREE from '../world2d/three2d.js';
 import { crowdCheer, sfx } from './audio.js';
 import { $, btn, h, modal, modalOpen } from './dom.js';
 import { SPRINT_PUSH, inputMode } from './input.js';
+import { createEdgeArrows } from './playEdges.js';
 import { fillKeys, howToPlay, seenHowTo } from './playHelp.js';
 
 const STEP = 1 / 60;
@@ -152,7 +153,8 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     }
     (m.targets || []).forEach((t, i) => targetsEl.children[i].classList.toggle('open', t.open));
   };
-  $('#app').append(top, bannerEl, meterEl, bottom, targetsEl, touchPad);
+  const edges = createEdgeArrows();
+  $('#app').append(edges.el, top, bannerEl, meterEl, bottom, targetsEl, touchPad);
   $('#hud').style.display = 'none';
 
   const KEYS = {
@@ -322,6 +324,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     passBtn.classList.toggle('off', !labels.pass);
     shootBtn.classList.toggle('off', !labels.shoot);
     drawTargets();
+    edges.update(m, (p) => e.toScreen(p.x, p.y + 0.6, p.z));
     if (m.meter) {
       meterEl.classList.remove('hidden');
       meterFill.style.width = `${Math.round(m.meter.v * 100)}%`;
@@ -407,7 +410,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
         n.animOverride = null;
       }
     }
-    for (const el of [top, bannerEl, meterEl, bottom, targetsEl, touchPad]) el.remove();
+    for (const el of [edges.el, top, bannerEl, meterEl, bottom, targetsEl, touchPad]) el.remove();
     game.livePlay = false;
     resolveFn(res);
   }

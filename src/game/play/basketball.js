@@ -30,12 +30,11 @@ import {
 
 const QUARTER = 75; // real seconds per quarter
 const SHOT_CLOCK = 20;
-const RIM_Y = 2.35;
 const SHOT_TIME = 0.8; // the shot meter, in seconds
 const SWEET = 0.5; // the perfect moment to let go, near the top of the jump
 const SPOTS = { PG: [6.2, 0], SG: [4.8, -3.3], SF: [4.8, 3.3], PF: [2.4, -2.3], C: [1.4, 1.7] };
 
-const rimX = (m, side) => m.f.cx + dirOf(side) * (m.f.L / 2 - 1.15);
+const rimX = (m, side) => m.f.cx + dirOf(side) * (m.f.L / 2 - m.size.rimIn);
 
 export const basketballRules = {
   /** What the two action buttons do right now (null hides a button). */
@@ -53,7 +52,7 @@ export const basketballRules = {
   init(m) {
     const { f } = m;
     m.ball.bounce = 0.72;
-    m.ball.friction = 0.9;
+    m.ball.friction = 0.9 / m.v;
     m.ball.r = 0.13;
     m.s = {
       phase: 'tip',
@@ -68,7 +67,7 @@ export const basketballRules = {
     for (const side of ['home', 'away']) {
       const team = m.team(side);
       team.forEach((a, i) => {
-        a.spot = SPOTS[a.pos] || [3 + i, (i % 2 ? 1 : -1) * 2];
+        a.spot = (SPOTS[a.pos] || [3 + i, (i % 2 ? 1 : -1) * 2]).map((x) => x * m.k);
         a.mark = null;
       });
     }
@@ -285,7 +284,7 @@ function pass(m, a, t) {
   const S = m.s;
   const b = m.ball;
   const d = dist(a, t);
-  const time = clamp(d / 11, 0.18, 0.8);
+  const time = clamp(d / (11 * m.v), 0.18, 0.8 * m.v);
   const p = lead(t, time * 0.9);
   const err = ((100 - stat(a, 'ACC')) / 100) * 0.5;
   p.x += (m.rng() - 0.5) * err;
@@ -352,8 +351,9 @@ function release(m, a) {
   m.meter = null;
   const rx = rimX(m, a.side);
   const dRim = Math.hypot(rx - a.x, f.cz - a.z);
-  const three = dRim > 4.5 || (Math.abs(a.z - f.cz) >= 4.15 && dRim > 3.5);
-  let base = dRim < 1.3 ? 0.74 : dRim < 3 ? 0.5 : dRim < 4.6 ? 0.42 : dRim < 6.5 ? 0.32 : 0.1;
+  const three = dRim > m.size.threeR || (Math.abs(a.z - f.cz) >= m.size.threeCorner && dRim > 3.5 * m.k);
+  const r = dRim / m.k; // how far out, on this size of court
+  let base = dRim < 1.3 ? 0.74 : r < 3 ? 0.5 : r < 4.6 ? 0.42 : r < 6.5 ? 0.32 : 0.1;
   const skill = 0.72 + ((stat(a, 'ACC') + stat(a, 'CLU') * 0.5) / 150) * 0.56;
   // anywhere in the green is a good release; layups are forgiving
   const off = Math.max(0, Math.abs(sh.t - SWEET) - (sh.user ? 0.05 : 0));
@@ -401,11 +401,11 @@ function release(m, a) {
   b.x = a.x + Math.sin(a.rot) * 0.2;
   b.z = a.z + Math.cos(a.rot) * 0.2;
   b.y = 1.5 + a.y;
-  const time = 0.55 + dRim * 0.07;
+  const time = 0.55 + (dRim / m.v) * 0.07;
   // aim a touch short / long / wide on a miss
   const miss = made ? 0 : 0.28 + m.rng() * 0.2;
   const ang = m.rng() * Math.PI * 2;
-  lob(m, rx + Math.cos(ang) * miss, RIM_Y + 0.05, f.cz + Math.sin(ang) * miss, time);
+  lob(m, rx + Math.cos(ang) * miss, m.size.rimY + 0.05, f.cz + Math.sin(ang) * miss, time);
   b.last = a;
   a.noTouch = 0.4;
   const assist =
@@ -429,7 +429,7 @@ function flight(m) {
     m.addScore(fl.side, pts);
     b.x = rimX(m, fl.side);
     b.z = m.f.cz;
-    b.y = RIM_Y - 0.1;
+    b.y = m.size.rimY - 0.1;
     b.vx = b.vz = 0;
     b.vy = -1.5;
     m.emit({
@@ -450,8 +450,8 @@ function flight(m) {
   } else {
     // clank: off the rim for a rebound
     const d = dirOf(fl.side);
-    b.vx = -d * (1.2 + m.rng() * 2.6);
-    b.vz = (m.rng() - 0.5) * 5;
+    b.vx = -d * (1.2 + m.rng() * 2.6) * m.v;
+    b.vz = (m.rng() - 0.5) * 5 * m.v;
     b.vy = 1.8 + m.rng() * 2;
     if (a.isPlayer || m.rng() < 0.4)
       m.emit({
@@ -599,7 +599,7 @@ function ai(m, dt) {
         .slice()
         .sort((x, y) => dist(x, b) - dist(y, b));
       chasers.add(sorted[0]);
-      if (dist(sorted[1] || sorted[0], b) < 4) chasers.add(sorted[1]);
+      if (dist(sorted[1] || sorted[0], b) < 4 * m.k) chasers.add(sorted[1]);
     }
   }
   for (const a of m.actors) {
@@ -619,7 +619,7 @@ function ai(m, dt) {
       continue;
     }
     if (chasers.has(a) && !owner) {
-      const t = Math.min(0.4, dist(a, b) / 8);
+      const t = Math.min(0.4, dist(a, b) / (8 * m.v));
       go(a, b.x + b.vx * t, b.z + b.vz * t, 1.3);
       continue;
     }
@@ -629,7 +629,7 @@ function ai(m, dt) {
       if (a.ai.cut < -4 && m.rng() < dt * 0.4) a.ai.cut = 1.2;
       const sx = a.ai.cut > 0 ? 1.2 : a.spot[0];
       const sz = a.ai.cut > 0 ? a.spot[1] * 0.3 : a.spot[1];
-      go(a, rx - d * sx, f.cz + sz, a.ai.cut > 0 ? 1.2 : Math.abs(a.x - rx) > 8 ? 1.25 : 0.8);
+      go(a, rx - d * sx, f.cz + sz, a.ai.cut > 0 ? 1.2 : Math.abs(a.x - rx) > 8 * m.k ? 1.25 : 0.8);
     } else {
       // man-to-man: between your man and the rim
       const man = a.mark && m.actors.includes(a.mark) ? a.mark : nearest(m.team(other(a.side)), a.x, a.z);
@@ -638,7 +638,7 @@ function ai(m, dt) {
       const vx = ownRim - man.x;
       const vz = f.cz - man.z;
       const vl = Math.hypot(vx, vz) || 1;
-      go(a, man.x + (vx / vl) * gap, man.z + (vz / vl) * gap, Math.abs(a.x - man.x) > 4 ? 1.25 : 1);
+      go(a, man.x + (vx / vl) * gap, man.z + (vz / vl) * gap, Math.abs(a.x - man.x) > 4 * m.k ? 1.25 : 1);
       if (owner === man && a.cool <= 0 && dist(a, man) < 0.95) {
         const rate = 0.14 + (stat(a, 'AGI') + stat(a, 'HND') - 100) / 400;
         if (m.rng() < dt * rate) steal(m, a, man);
@@ -659,7 +659,7 @@ function carrierAI(m, a, dt) {
   a.ai.t = (a.ai.t || 0) - dt;
   if (a.ai.t <= 0 && a.y === 0) {
     a.ai.t = 0.35 + m.rng() * 0.35;
-    const inRange = dRim < 6.2 && (a.x - rx) * d < 0.6;
+    const inRange = dRim < 6.2 * m.k && (a.x - rx) * d < 0.6;
     if (
       inRange &&
       (dRim < 1.4 || (open > 1.6 && m.rng() < 0.35 + stat(a, 'CLU') / 400) || S.shotClock < 3.5)
@@ -678,10 +678,10 @@ function carrierAI(m, a, dt) {
   // drive to the hoop, going around the defender
   let tz = f.cz;
   if (def && open < 1.8 && (def.x - a.x) * d > 0) tz = a.z + (a.z >= def.z ? 1.5 : -1.5);
-  const far = Math.abs(a.x - rx) > 8;
+  const far = Math.abs(a.x - rx) > 8 * m.k;
   go(
     a,
-    rx - d * (far ? 4.5 : 0.9),
+    rx - d * (far ? 4.5 * m.k : 0.9),
     clamp(tz, f.cz - f.W / 2 + 0.5, f.cz + f.W / 2 - 0.5),
     far && a.stamina > 0.4 ? 1.3 : 0.85,
   );

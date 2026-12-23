@@ -150,6 +150,17 @@ async function keyboard() {
   await until(page, (m) => m.s.phase === 'live', 'football: snaps once everybody is lined up', 8000);
   await until(page, (m) => m.targets?.length > 2, 'football: receivers are numbered', 2000);
   await page.screenshot({ path: path.join(out, 's03-football-throw.png') });
+  // teammates out of the picture get a pin at the edge of the screen
+  const pins = await page.evaluate(async () => {
+    const eng = window.__game.engine;
+    const real = eng.toScreen;
+    eng.toScreen = (x, y, z) => ({ ...real.call(eng, x, y, z), x: 5000 });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const list = [...document.querySelectorAll('.play-edge:not(.hidden)')].map((n) => n.textContent);
+    eng.toScreen = real;
+    return list;
+  });
+  check(pins.length > 3 && pins.some((t) => /2/.test(t)), `off-screen receivers are pinned: ${pins}`);
   await page.evaluate(() => (window.__want = window.__game.livePlay.targets[1].a));
   await k.press('Digit2');
   await until(

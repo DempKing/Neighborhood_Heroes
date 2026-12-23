@@ -30,9 +30,9 @@ export const baseballRules = {
     const { f } = m;
     m.ball.g = 9.8;
     m.ball.bounce = 0.42;
-    m.ball.friction = 1.3;
+    m.ball.friction = 1.3 / m.v;
     m.ball.r = 0.08;
-    m.fence = f.fenceR || 19;
+    m.fence = f.fenceR || m.size.fenceR;
     // The diamond can be turned any way (the backyard is): u points from home to
     // second base, v toward first base.
     const sec = f.bases[1];
@@ -142,7 +142,8 @@ const fromHome = (m, p) => Math.hypot(p.x - m.f.home.x, p.z - m.f.home.z);
 
 function fieldSpot(m, a) {
   const { f } = m;
-  const polar = (deg, r) => W(m, Math.cos(deg * DEG) * r, Math.sin(deg * DEG) * r);
+  const polar = (deg, r) => W(m, Math.cos(deg * DEG) * r * m.k, Math.sin(deg * DEG) * r * m.k);
+  const deep = m.fence / m.k;
   switch (a.slot) {
     case 'P':
       return { x: f.mound.x, z: f.mound.z };
@@ -157,11 +158,11 @@ function fieldSpot(m, a) {
     case '3B':
       return polar(-38, 6.9);
     case 'LF':
-      return polar(-28, Math.min(14.5, m.fence - 3.5));
+      return polar(-28, Math.min(14.5, deep - 3.5));
     case 'CF':
-      return polar(0, Math.min(15.5, m.fence - 3));
+      return polar(0, Math.min(15.5, deep - 3));
     case 'RF':
-      return polar(28, Math.min(14.5, m.fence - 3.5));
+      return polar(28, Math.min(14.5, deep - 3.5));
     default:
       return polar(0, 10);
   }
@@ -176,7 +177,7 @@ const coverOf = (m, base) => {
 function benchSpot(m, i) {
   const sd = m.s.off === 'home' ? 1 : -1;
   const t = -0.5 + i * 0.75;
-  return W(m, t, sd * (t + 3));
+  return W(m, t, sd * (t + 3 * m.k));
 }
 
 // Flow
@@ -392,7 +393,7 @@ function throwPitch(m, meter) {
   } else aim = (m.rng() - 0.5) * 0.5;
   const err = (1 - q) * 0.55 + ((100 - stat(pitcher, 'ACC')) / 100) * 0.25;
   const zoff = aim + (m.rng() - 0.5) * 2 * err;
-  const speed = 5.2 + stat(pitcher, 'ARM') / 40 + q * 0.8;
+  const speed = (5.2 + stat(pitcher, 'ARM') / 40 + q * 0.8) * m.k; // same time to react at any distance
   const pl = local(m, pitcher);
   const from = W(m, pl.a - 0.3, pl.s);
   const to = W(m, -0.6, zoff);
@@ -443,7 +444,7 @@ function contact(m, off, win, loft) {
     return;
   }
   const str = stat(batter, 'STR');
-  const v = 6 + str / 16 + cq * 6.8;
+  const v = (6 + str / 16 + cq * 6.8) * m.v;
   let la;
   if (loft == null || Math.abs(loft) < 0.3) {
     const r = m.rng();
@@ -660,7 +661,7 @@ function chooseFielder(m) {
   const path = [];
   const sim = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz };
   let bounced = false;
-  for (let t = 0; t <= 4; t += 0.05) {
+  for (let t = 0; t <= 4 * m.v; t += 0.05) {
     path.push({ t, x: sim.x, y: sim.y, z: sim.z, air: !bounced });
     sim.vy -= 9.8 * 0.05;
     sim.x += sim.vx * 0.05;
@@ -673,7 +674,7 @@ function chooseFielder(m) {
       bounced = true;
     }
     if (sim.y <= 0.1) {
-      const k = Math.exp(-1.3 * 0.05);
+      const k = Math.exp(-b.friction * 0.05);
       sim.vx *= k;
       sim.vz *= k;
     }
@@ -819,7 +820,7 @@ function fieldersAI(m) {
     } else go(a, a.x, a.z, 0);
   }
   // if the chaser lost the ball, the nearest takes over
-  if (!b.owner && !P.throwing && P.bounced && P.fielder && dist(P.fielder, b) > 4) {
+  if (!b.owner && !P.throwing && P.bounced && P.fielder && dist(P.fielder, b) > 4 * m.k) {
     const n = nearest(m.team(S.def), b.x, b.z);
     if (n && !(m.userSide === S.def && stickOf(m))) P.fielder = n;
   }
@@ -836,7 +837,7 @@ function catchOrField(m) {
     if (!P.bounced && fair(m, b.x, b.z) !== null) {
       // a fly ball: catch it for an out (or drop it)
       const sp = Math.hypot(b.vx, b.vy, b.vz);
-      if (m.rng() < (0.8 + (stat(a, 'HND') - 50) / 300) * clamp(1.6 - sp / 10, 0.2, 1)) {
+      if (m.rng() < (0.8 + (stat(a, 'HND') - 50) / 300) * clamp(1.6 - sp / (10 * m.v), 0.2, 1)) {
         give(m, a);
         P.holder = a;
         const batter = S.batter;
@@ -874,7 +875,7 @@ function catchOrField(m) {
     }
     if (b.y < 1.2) {
       const sp = Math.hypot(b.vx, b.vz);
-      if (sp > 8 && m.rng() > 0.6 + (stat(a, 'HND') - 50) / 200) {
+      if (sp > 8 * m.v && m.rng() > 0.6 + (stat(a, 'HND') - 50) / 200) {
         // bobbled it
         b.vx *= 0.25;
         b.vz *= 0.25;
@@ -897,7 +898,7 @@ function decideThrow(m, dt) {
   // hold toward a base and your fielder waits a beat for the button; otherwise they throw to the best one right away
   const mine = m.userSide === S.def;
   if (P.holdT < (mine && P.wantBase == null && !P.selfTag && stickOf(m) ? 0.45 : 0.15)) return;
-  const throwSp = 10 + stat(f, 'ARM') / 12;
+  const throwSp = (10 + stat(f, 'ARM') / 12) * m.v;
   let best = null;
   for (const [r, st] of S.runState) {
     if (st.out || st.at === st.target) continue;
@@ -1094,7 +1095,8 @@ function runnersAI(m) {
       S.runners[st.at] = r;
       // take an extra base? only if the ball is loose far away
       const next = basePos(m, st.at + 1);
-      const ballFar = !b.owner && !P.throwing && Math.hypot(b.x - next.x, b.z - next.z) > 8 && P.bounced;
+      const ballFar =
+        !b.owner && !P.throwing && Math.hypot(b.x - next.x, b.z - next.z) > 8 * m.k && P.bounced;
       const ahead = [...S.runState.values()].some((o) => o !== st && !o.out && o.target === st.at + 1);
       const wants = P.order ? st.extra : ballFar; // P.order: you called it yourself
       st.extra = false;
@@ -1111,7 +1113,7 @@ function checkPlayOver(m) {
   const b = m.ball;
   const moving = [...S.runState.values()].some((st) => !st.out && st.at !== st.target && st.at !== 4);
   const held = b.owner && !P.throwing;
-  if (!(held && !moving && (P.dead || P.flyOut || P.holdT > 0.8)) && !(P.t > 14)) return;
+  if (!(held && !moving && (P.dead || P.flyOut || P.holdT > 0.8)) && !(P.t > 14 * m.v)) return;
   // tidy runners into bases
   const R = [null, null, null, null];
   for (const [r, st] of S.runState) if (!st.out && st.at > 0 && st.at < 4) R[st.at] = r;

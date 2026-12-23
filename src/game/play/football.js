@@ -28,7 +28,6 @@ import {
 } from './core.js';
 
 const HALF = 100; // seconds of game clock per half (shown as 20:00)
-const YD = 0.252; // meters per yard on this field
 const RUSH_WAIT = 2; // "one Mississippi, two Mississippi"
 
 const ROUTES = {
@@ -60,8 +59,8 @@ export const footballRules = {
     const { f } = m;
     m.ball.g = 9.8;
     m.ball.bounce = 0.35;
-    m.ball.friction = 2.5;
-    m.gl = f.L / 2 - 2.4;
+    m.ball.friction = 2.5 / m.v;
+    m.gl = f.L / 2 - m.size.endZone;
     m.bounds = {
       minX: f.cx - f.L / 2 - 1,
       maxX: f.cx + f.L / 2 + 1,
@@ -128,13 +127,13 @@ export const footballRules = {
 };
 
 const goalLine = (m, side) => m.f.cx + dirOf(side) * m.gl; // the line `side` scores at
-const ydLine = (m, side, x) => Math.round(((x - goalLine(m, other(side))) * dirOf(side)) / YD); // yards from own goal
+const ydLine = (m, side, x) => Math.round(((x - goalLine(m, other(side))) * dirOf(side)) / m.size.yard); // yards from own goal
 
 function newDrive(m, side, x = null) {
   const S = m.s;
   S.off = side;
   const d = dirOf(side);
-  S.los = x != null ? x : goalLine(m, other(side)) + d * 10 * YD;
+  S.los = x != null ? x : goalLine(m, other(side)) + d * 10 * m.size.yard;
   S.down = 1;
   S.gain = (S.los - m.f.cx) * d < -0.01 ? m.f.cx : goalLine(m, side);
   huddle(m);
@@ -160,7 +159,7 @@ function huddle(m) {
   const wide = rest.filter((a) => a !== center);
   const zs = [-4.8, 4.8, -2.6, 2.6, -1.4, 1.4];
   const spot = (a, back, z) => {
-    a.ai.spot = { x: S.los - d * back, z: m.f.cz + z };
+    a.ai.spot = { x: S.los - d * back, z: m.f.cz + z * m.k };
     a.ai.role = null;
   };
   spot(qb, 1.3, 0);
@@ -196,11 +195,11 @@ function huddle(m) {
   for (const a of defense) a.ai.cover = null;
   if (rusher) {
     rusher.ai.role = 'rush';
-    rusher.ai.spot = { x: S.los + d * 1.8, z: m.f.cz + 0.3 };
+    rusher.ai.spot = { x: S.los + d * 1.8 * m.k, z: m.f.cz + 0.3 };
   }
   if (safety) {
     safety.ai.role = 'safety';
-    safety.ai.spot = { x: S.los + d * 4.6, z: m.f.cz };
+    safety.ai.spot = { x: S.los + d * 4.6 * m.k, z: m.f.cz };
   }
   for (const r of receivers) {
     if (!pool.length) break;
@@ -208,11 +207,11 @@ function huddle(m) {
     const c = take(pref);
     c.ai.role = 'cover';
     c.ai.cover = r;
-    c.ai.spot = { x: r.ai.spot.x + d * 1.4, z: r.ai.spot.z };
+    c.ai.spot = { x: r.ai.spot.x + d * 1.4 * m.v, z: r.ai.spot.z };
   }
   for (const a of pool) {
     a.ai.role = 'safety';
-    a.ai.spot = { x: S.los + d * 3.4, z: m.f.cz + (m.rng() - 0.5) * 4 };
+    a.ai.spot = { x: S.los + d * 3.4 * m.k, z: m.f.cz + (m.rng() - 0.5) * 4 * m.k };
   }
   // ball to the center; the person plays QB on offense and their own kid on defense
   give(m, center || qb);
@@ -318,7 +317,7 @@ const canThrow = (m, u) => {
 const backOf = (m, qb) => m.team(qb.side).find((a) => a.ai.role === 'rb');
 const canHandOff = (m, qb) => {
   const rb = backOf(m, qb);
-  return !!rb && dist(rb, qb) <= 3;
+  return !!rb && dist(rb, qb) <= 3 * m.k;
 };
 
 function userInput(m, dt, acts) {
@@ -355,8 +354,8 @@ function userInput(m, dt, acts) {
     } else if (act === 'pass' || act === 'switch') switchUser(m);
     else if (act === 'shoot' && b.owner && b.owner.side !== u.side) {
       if (u.cool > 0 || u.stun > 0) keepPress(m, act);
-      else if (dist(u, b.owner) <= 1.05) pullFlag(m, u, b.owner, true);
-      else if (dist(u, b.owner) < 1.7) {
+      else if (dist(u, b.owner) <= 1.05 * m.v) pullFlag(m, u, b.owner, true);
+      else if (dist(u, b.owner) < 1.7 * m.v) {
         S.lunge = { who: u, t: 0.32 }; // dive for it
         u.cool = 0.6;
       }
@@ -372,8 +371,8 @@ function userInput(m, dt, acts) {
     if (L.who !== u || !c || c.side === u.side) S.lunge = null;
     else {
       const d = dist(u, c) || 1;
-      u.vx = ((c.x - u.x) / d) * 7;
-      u.vz = ((c.z - u.z) / d) * 7;
+      u.vx = ((c.x - u.x) / d) * 7 * m.v;
+      u.vz = ((c.z - u.z) / d) * 7 * m.v;
       if (d < 1) {
         S.lunge = null;
         pullFlag(m, u, c, true);
@@ -404,10 +403,10 @@ function pickTarget(m, qb, stick) {
     const dz = r.z - qb.z;
     const dd = Math.hypot(dx, dz) || 1;
     let s;
-    if (stick) s = ((dx * stick.x + dz * stick.z) / dd) * 3 - dd / 14;
+    if (stick) s = ((dx * stick.x + dz * stick.z) / dd) * 3 - dd / (14 * m.k);
     else {
       const downfield = (r.x - m.s.los) * dirOf(qb.side);
-      s = Math.min(3, openOf(m, r)) * 0.8 + clamp(downfield / 2, -1.5, 2.5);
+      s = Math.min(3, openOf(m, r)) * 0.8 + clamp(downfield / (2 * m.k), -1.5, 2.5);
     }
     if (m.tags.has(r)) s += 0.4; // don't flicker between two equally good kids
     if (s > bs) {
@@ -427,7 +426,7 @@ function throwTo(m, qb, r) {
   const S = m.s;
   const P = S.play;
   const d = dist(qb, r);
-  const time = clamp(0.3 + d / 12, 0.35, 1.3);
+  const time = clamp(0.3 + d / (12 * m.v), 0.35, 1.3 * m.v);
   const p = lead(r, time);
   const err = 0.15 + ((100 - stat(qb, 'ACC')) / 100) * 0.9 + (openOf(m, qb) < 1 ? 0.4 : 0);
   p.x += (m.rng() - 0.5) * err;
@@ -451,7 +450,7 @@ function handoff(m, qb) {
   const S = m.s;
   const P = S.play;
   const rb = backOf(m, qb);
-  if (!rb || dist(rb, qb) > 3 || P.crossed) return;
+  if (!rb || dist(rb, qb) > 3 * m.k || P.crossed) return;
   give(m, rb);
   P.carrier = rb;
   P.thrown = true; // no more passes after a handoff in this game
@@ -465,7 +464,7 @@ function juke(m, a) {
   const o = nearest(m.team(other(a.side)), a.x, a.z);
   const sx = Math.cos(a.rot);
   const sz = -Math.sin(a.rot);
-  const k = o && (o.x - a.x) * sx + (o.z - a.z) * sz > 0 ? -3.4 : 3.4;
+  const k = o && (o.x - a.x) * sx + (o.z - a.z) * sz > 0 ? -3.4 * m.v : 3.4 * m.v;
   a.vx += sx * k;
   a.vz += sz * k;
   m.say('JUKE!', 0.6);
@@ -534,7 +533,7 @@ function resolveCatch(m) {
 
 function pullFlag(m, a, c, user = false) {
   a.cool = 0.45;
-  if (dist(a, c) > (user ? 1.05 : 0.75)) {
+  if (dist(a, c) > (user ? 1.05 * m.v : 0.75 * m.k)) {
     if (user) a.stun = 0.25;
     return false;
   }
@@ -669,7 +668,7 @@ function downAt(m, x, c) {
     };
     return;
   }
-  const gained = Math.round(((x - S.los) * dirOf(off)) / YD);
+  const gained = Math.round(((x - S.los) * dirOf(off)) / m.size.yard);
   deadBall(m, x, `${c.name} is down. ${gained >= 0 ? `Gain of ${gained}` : `Loss of ${-gained}`}.`);
 }
 
@@ -762,7 +761,7 @@ function ai(m, dt) {
         go(a, P.pass.x, P.pass.z, 1.3);
         continue;
       }
-      if (a.side !== off && (a.ai.cover === P.pass.to || dist(a, { x: P.pass.x, z: P.pass.z }) < 3)) {
+      if (a.side !== off && (a.ai.cover === P.pass.to || dist(a, { x: P.pass.x, z: P.pass.z }) < 3 * m.k)) {
         if (P.t > a.ai.react) go(a, P.pass.x, P.pass.z, 1.3);
         continue;
       }
@@ -771,7 +770,7 @@ function ai(m, dt) {
       // chase the runner (with a little lead) and pull the flag
       const runs = carrier !== P.qb || P.crossed || P.pick || a.ai.role === 'rush';
       if (runs || P.t > RUSH_WAIT) {
-        const t = clamp(dist(a, carrier) / 9, 0, 0.5);
+        const t = clamp(dist(a, carrier) / (9 * m.v), 0, 0.5);
         const lp = lead(carrier, t);
         if (a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb && !P.crossed) {
           go(a, a.ai.spot.x, a.ai.spot.z, 0.5); // counting...
@@ -780,7 +779,7 @@ function ai(m, dt) {
         } else go(a, lp.x, lp.z, 1.3);
         if (
           a.cool <= 0 &&
-          dist(a, carrier) < 0.75 &&
+          dist(a, carrier) < 0.75 * m.k &&
           !(a.ai.role === 'rush' && P.t < RUSH_WAIT && carrier === P.qb)
         ) {
           if (m.rng() < 0.4) pullFlag(m, a, carrier);
@@ -807,8 +806,8 @@ function ai(m, dt) {
       else if (carrier) go(a, carrier.x, carrier.z, 1.3);
     } else {
       // safety: stay deep, drift toward the ball
-      const deep1 = S.los - d * 4.2;
-      const deep2 = b.x - d * 3;
+      const deep1 = S.los - d * 4.2 * m.k;
+      const deep2 = b.x - d * 3 * m.k;
       go(a, deep1 * d < deep2 * d ? deep1 : deep2, m.f.cz + (b.z - m.f.cz) * 0.5, 0.8);
     }
   }
@@ -828,10 +827,10 @@ function runRoute(m, a) {
   const inward = -Math.sign(st.z - m.f.cz || 1);
   const i = Math.min(a.ai.wp || 0, route.length - 1);
   const [dx, dz] = route[i];
-  const tx = st.x + d * dx;
+  const tx = st.x + d * dx * m.k;
   // dz < 0 means "toward the middle", dz > 0 "toward the sideline"
   const tz2 = clamp(
-    st.z + (dz < 0 ? inward * -dz : -inward * dz),
+    st.z + (dz < 0 ? inward * -dz : -inward * dz) * m.k,
     m.f.cz - m.f.W / 2 + 0.5,
     m.f.cz + m.f.W / 2 - 0.5,
   );
@@ -851,7 +850,7 @@ function qbAI(m, a, dt) {
   const d = dirOf(a.side);
   a.ai.hold = (a.ai.hold ?? 1.2 + m.rng() * 1.3) - dt;
   // drop back a step
-  go(a, S.los - d * 1.6, a.z, 0.5);
+  go(a, S.los - d * 1.6 * m.k, a.z, 0.5);
   if (S.call === 'run' && P.t > 0.3) {
     handoff(m, a);
     return;

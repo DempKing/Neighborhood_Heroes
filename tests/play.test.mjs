@@ -2,6 +2,7 @@
 // without a person at the controls, and its result works like a simulated one.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FIELD_SIZE, fieldSizes } from '../src/data/fieldSizes.js';
 import { KIDS } from '../src/data/kids.js';
 import { SPORT_IDS } from '../src/data/world.js';
 import { matchSide } from '../src/game/league.js';
@@ -9,23 +10,31 @@ import { eventCredits } from '../src/game/leagueStats.js';
 import { RULES, createLive, resultOf, runHeadless, step } from '../src/game/play/index.js';
 import { bestLineup } from '../src/game/team.js';
 import { newGame, statsOf } from '../src/game/state.js';
-import { FIELD_SIZE } from '../src/world2d/fields.js';
+import { edgePoint } from '../src/ui/playEdges.js';
 import { opts } from './helpers.mjs';
 
+/** The size the 2D fields were drawn at before the full-size ones. */
+const SMALL = {
+  soccer: { L: 26, W: 16 },
+  basketball: { L: 18, W: 10 },
+  baseball: { L: 26, W: 26 },
+  football: { L: 30, W: 13 },
+};
 /** Field info like the one the venue builds (diamond laid out like buildDiamond). */
-function fieldFor(sport) {
-  const f = { sport, cx: 0, cz: 0, ...FIELD_SIZE[sport] };
+function fieldFor(sport, sizes = FIELD_SIZE) {
+  const f = { sport, cx: 0, cz: 0, ...sizes[sport] };
   if (sport === 'baseball') {
-    const hx = -11.5;
-    const bd = 6.4;
-    const at = (deg, d) => ({
-      x: hx + Math.cos((deg * Math.PI) / 180) * d,
-      z: Math.sin((deg * Math.PI) / 180) * d,
+    const d = fieldSizes(sport, f.L);
+    const hx = d.homeX;
+    const bd = d.basePath;
+    const at = (deg, r) => ({
+      x: hx + Math.cos((deg * Math.PI) / 180) * r,
+      z: Math.sin((deg * Math.PI) / 180) * r,
     });
     f.home = { x: hx, z: 0 };
     f.bases = [at(45, bd), at(0, bd * Math.SQRT2), at(-45, bd)];
-    f.mound = { x: hx + bd * 0.707 * 0.95, z: 0 };
-    f.fenceR = 19;
+    f.mound = { x: hx + d.mound, z: 0 };
+    f.fenceR = d.fenceR;
   }
   return f;
 }
@@ -62,10 +71,10 @@ function checkResult(sport, res) {
 
 test('live play: every sport finishes a full AI game with a sane result', () => {
   for (const sport of SPORT_IDS) {
-    for (let seed = 1; seed <= 3; seed++) {
+    for (let seed = 1; seed <= 4; seed++) {
       const m = createLive({
         sport,
-        f: fieldFor(sport),
+        f: fieldFor(sport, seed > 2 ? SMALL : FIELD_SIZE),
         sides: sidesFor(sport),
         playerSide: 'home',
         seed,
@@ -331,6 +340,7 @@ test('controls: sending the runners takes an extra base, holding stops them', ()
       );
       if (!hit) continue;
       const st = m.s.runState.get(m.s.batter);
+      let tried = 0;
       runUntil(
         m,
         () => m.s.phase !== 'inplay',
@@ -338,13 +348,15 @@ test('controls: sending the runners takes an extra base, holding stops them', ()
         () => {
           if (!sent) m.actions.push(act);
           sent = true;
+          tried = Math.max(tried, st.target);
         },
       );
-      total += st.at;
+      total += tried;
     }
     return total;
   };
-  assert.ok(bases('pass') > bases('shoot'));
+  const [sent, heldUp] = [bases('pass'), bases('shoot')];
+  assert.ok(sent > heldUp, `sent ${sent}, held ${heldUp}`);
 });
 
 test('controls: every sport says what its two buttons do in every situation', () => {
@@ -362,4 +374,28 @@ test('controls: every sport says what its two buttons do in every situation', ()
       90,
     );
   }
+});
+
+test('fields: rules scale with the field, and small fields play as they were tuned', () => {
+  for (const sport of SPORT_IDS) {
+    const make = (sizes) => userMatch(sport, 'home', fieldFor(sport, sizes));
+    assert.ok(Math.abs(make(SMALL).k - 1) < 1e-9, sport);
+    const m = make(FIELD_SIZE);
+    assert.ok(m.k > 1.35 && m.k < 1.6, `${sport} ${m.k}`);
+    const { minX, maxX, minZ, maxZ } = m.bounds;
+    for (const a of m.actors) {
+      assert.ok(a.x >= minX && a.x <= maxX && a.z >= minZ && a.z <= maxZ, `${sport} ${a.pos} on the field`);
+    }
+  }
+});
+
+test('edge pins: hidden in view, on the edge and pointing the right way otherwise', () => {
+  const box = { left: 0, top: 0, right: 200, bottom: 100 };
+  assert.equal(edgePoint({ x: 50, y: 50, visible: true }, box), null);
+  const right = edgePoint({ x: 900, y: 50, visible: true }, box);
+  assert.deepEqual([right.x, right.y, right.turn], [200, 50, 0]);
+  const up = edgePoint({ x: 100, y: -400, visible: true }, box);
+  assert.deepEqual([up.x, up.y], [100, 0]);
+  const behind = edgePoint({ x: 110, y: 50, visible: false }, box);
+  assert.equal(behind.x, 200, 'behind the camera still goes to the edge');
 });
