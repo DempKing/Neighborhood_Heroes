@@ -209,9 +209,13 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
   };
 
   // Events: ticker, scoreboard, crowd
+  let lineAt = 0;
   let lastScore = '0-0';
   m.onEvent = (ev) => {
-    if (ev.text) lineEl.textContent = ev.text;
+    if (ev.text) {
+      lineEl.textContent = ev.text;
+      lineAt = m.t;
+    }
     if (ev.points && ev.type !== 'xp') {
       crowdCheer(ev.side === 'home');
       sfx(ev.side === playerSide ? 'cheer' : 'boo');
@@ -288,6 +292,7 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     }
     const labels = rules.labels(m);
     setText(hintEl, fillKeys(m.hint, inputMode(), labels));
+    if (m.t - lineAt > 5) setText(lineEl, ''); // old news
     setText(who, m.user ? `You: ${m.user.name}` : '');
     staminaFill.style.width = `${Math.round((m.user ? m.user.stamina : 1) * 100)}%`;
     setText(passLbl, labels.pass || '');

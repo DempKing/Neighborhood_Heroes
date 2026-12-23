@@ -284,7 +284,8 @@ function pitchTick(m, dt, acts) {
     const settled = dist(batter, batterSpot(m)) < 0.4;
     if (!settled && P.t < 4) return;
     if (userPitches) {
-      if (acts.includes('shoot') || P.t > 15) {
+      // a button already held while the batter walked up counts too
+      if (acts.includes('shoot') || m.input.shoot || P.t > 15) {
         P.state = 'windup';
         P.t = 0;
       }

@@ -51,8 +51,8 @@ export function createEdgeArrows() {
       const box = {
         left: 28,
         right: w - 28,
-        top: touch && tall ? 150 : 74,
-        bottom: ht - (touch ? (tall ? 210 : 110) : 124),
+        top: touch && !tall ? 110 : 150,
+        bottom: ht - (touch ? (tall ? 300 : 110) : 80),
       };
       let n = 0;
       const pin = (o, label, cls) => {
