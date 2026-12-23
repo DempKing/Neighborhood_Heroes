@@ -206,7 +206,7 @@ export function sculptHead(clay, sp, R, at, has, hair) {
     for (let i = 0; i <= 28; i++) {
       const a = -Math.PI + (i / 28) * Math.PI * 2;
       // it meets the top of the patch and passes above both ears
-      const e = 0.23 + 0.1 * Math.sin(a + 0.35) - 0.13 * Math.exp(-(((a + SPOT.eyeA) / 0.35) ** 2));
+      const e = 0.23 + 0.1 * Math.sin(a + 0.35) - 0.21 * Math.exp(-(((a + SPOT.eyeA) / 0.32) ** 2));
       strap.push(pt(headAt(a, e, Math.max(1.02, hair.cap(a, e) + 0.012))));
     }
     clay.sweep(strap, 5, () => [R * 0.03, R * 0.012], {
