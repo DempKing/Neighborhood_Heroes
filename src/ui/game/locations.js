@@ -8,8 +8,8 @@ import { rivalryRecord } from '../../game/rivalry.js';
 import { hashString, mulberry32 } from '../../game/rng.js';
 import { hasItem, playerGrade } from '../../game/state.js';
 import { dayInfo, formatTime } from '../../game/time.js';
-import { Builder } from '../../world2d/build.js';
-import { adultLook } from '../../world2d/looks.js';
+import { Builder } from '../../world3d/build.js';
+import { adultLook } from '../../world3d/looks.js';
 import {
   buildGrocery,
   buildHilltop,
@@ -21,7 +21,7 @@ import {
   buildSchool,
   buildVenue,
   turnAround,
-} from '../../world2d/scenes.js';
+} from '../../world3d/scenes.js';
 import { h } from '../dom.js';
 
 // Locations

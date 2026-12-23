@@ -8,8 +8,8 @@ import { $, clear, closeAllModals, modal } from './ui/dom.js';
 import { Game } from './ui/game.js';
 import { setupInput } from './ui/input.js';
 import { openTalk } from './ui/talk.js';
-import { Engine } from './world2d/engine.js';
-import { buildVenue } from './world2d/scenes.js';
+import { Engine } from './world3d/engine.js';
+import { buildVenue } from './world3d/scenes.js';
 
 let engine;
 try {

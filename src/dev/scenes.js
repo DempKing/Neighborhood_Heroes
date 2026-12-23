@@ -1,8 +1,8 @@
 // Dev-only: load a location into the engine for screenshots.
 import { KIDS } from '../data/kids.js';
-import { Engine } from '../world2d/engine.js';
-import { lookFromKid } from '../world2d/looks.js';
-import * as S from '../world2d/scenes.js';
+import { Engine } from '../world3d/engine.js';
+import { lookFromKid } from '../world3d/looks.js';
+import * as S from '../world3d/scenes.js';
 
 const q = new URLSearchParams(location.search);
 const which = q.get('s') || 'home';
@@ -22,24 +22,28 @@ const ups = {
   training: 0,
 };
 document.body.style.margin = '0';
+document.body.textContent = '';
 const div = document.createElement('div');
 div.style.cssText = 'width:100vw;height:100vh';
 document.body.appendChild(div);
 const eng = new Engine(div);
 window.__eng = eng;
 if (q.get('q')) eng.setQuality(q.get('q'), false);
-localStorage.setItem('bl-quality-locked', '1');
 let desc;
 if (which === 'home')
-  desc = S.buildHome({
-    sport,
-    upgrades: ups,
-    colors: ['#e63946', '#ffffff'],
-    trophies: [
-      { name: 'Jr League Champions', slot: 0 },
-      { name: 'Game Ball: First Win', slot: 1 },
-    ],
-  });
+  desc = S.turnAround(
+    S.buildHome({
+      sport,
+      upgrades: ups,
+      colors: ['#e63946', '#ffffff'],
+      trophies: [
+        { name: 'Jr League Champions', slot: 0 },
+        { name: 'Game Ball: First Win', slot: 1 },
+      ],
+    }),
+  );
+else if (which === 'venue') desc = S.buildVenue(sport, ups, ['#e63946', '#ffffff'], 'League Field');
+else if (which === 'hilltop') desc = S.buildHilltop(sport);
 else if (which === 'hood') {
   const hood = q.get('h') || 'maple';
   const res = KIDS.filter(
@@ -62,7 +66,12 @@ const sx = Number(q.get('x') ?? desc.spawn.x);
 const sz = Number(q.get('z') ?? desc.spawn.z);
 eng.loadWorld(desc, { x: sx, z: sz, rot: Number(q.get('r') || 0) });
 eng.setPlayer({
-  id: 'me',
+  id: 'PLAYER',
+  top: 'raglan',
+  bottom: 'shorts',
+  pants: 'denim',
+  shoes: 'sneakers',
+  shoeColor: 'white',
   skin: 'tan',
   hairStyle: 'spiky',
   hairColor: 'brown',
@@ -74,9 +83,7 @@ eng.setPlayer({
   grade: 3,
 });
 eng.setTimeOfDay(Number(q.get('m') || 600), desc.indoor);
-if (q.get('yaw')) eng.cam.yaw = Number(q.get('yaw'));
 if (q.get('d')) eng.cam.dist = Number(q.get('d'));
-if (q.get('p')) eng.cam.pitch = Number(q.get('p'));
 const off = Number(q.get('o') || 0);
 const nk = Number(q.get('n') ?? 8);
 KIDS.slice(off, off + nk).forEach((k, i) =>
@@ -92,11 +99,19 @@ KIDS.slice(off, off + nk).forEach((k, i) =>
   }),
 );
 if (q.get('cine'))
-  eng.cinematic(desc.fieldInfo ? { x: desc.fieldInfo.cx, z: desc.fieldInfo.cz } : { x: sx, z: sz }, 22);
-setTimeout(() => {
-  window.__done = {
-    npcs: eng.npcs.size,
-    colliders: desc.colliders.length,
-    interact: desc.interact.map((i) => i.kind),
-  };
-}, 800);
+  eng.cinematic(
+    desc.fieldInfo ? { x: desc.fieldInfo.cx, z: desc.fieldInfo.cz } : { x: sx, z: sz },
+    Number(q.get('cine')) || 22,
+  );
+// draw a couple of steps, then stop, so a screenshot costs only one frame
+eng._loop = () => {};
+if (q.get('go')) for (let i = 0; i < 40; i++) eng.tick(0.03);
+eng._snapCamera();
+eng.tick(0.03);
+window.__done = {
+  npcs: eng.npcs.size,
+  calls: eng.renderer.info.render.calls,
+  tris: eng.renderer.info.render.triangles,
+};
+console.log(JSON.stringify(window.__done));
+window.__ready = true;

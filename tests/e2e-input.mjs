@@ -44,6 +44,8 @@ const watch = (page) => {
     deviceScaleFactor: 1,
   });
   const page = await ctx.newPage();
+  // Software rendering is slow, so test on the lightest graphics setting.
+  await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
   watch(page);
   await page.goto(url);
   await page.waitForTimeout(1500);
@@ -139,6 +141,8 @@ const watch = (page) => {
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
+  // Software rendering is slow, so test on the lightest graphics setting.
+  await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
   watch(page);
   await page.addInitScript(() => {
     const pad = {

@@ -12,11 +12,9 @@ import {
 import { knowledgeOn } from '../game/knowledge.js';
 import { listSlots } from '../game/state.js';
 import { statRelevance } from '../game/stats.js';
-import { EYES, HAIR, OUTFIT, SKIN } from '../world2d/build.js';
-import { BOTTOMS, HAIR_STYLES, PANTS_COLORS, SHOE_COLORS, SHOE_TYPES, TOPS } from '../world2d/looks.js';
-import { PY, PZ } from '../world2d/project.js';
-import { chalkCircle, lawnTile } from '../world2d/pixel/lawn.js';
-import * as THREE from '../world2d/three2d.js';
+import { EYES, HAIR, OUTFIT, SKIN } from '../world3d/build.js';
+import { BOTTOMS, HAIR_STYLES, PANTS_COLORS, SHOE_COLORS, SHOE_TYPES, TOPS } from '../world3d/looks.js';
+import { buildCreatorLawn } from '../world3d/scenes.js';
 import { sfx } from './audio.js';
 import { knowledgeRow } from './creator/title.js';
 import { $, btn, clear, h, modal } from './dom.js';
@@ -122,25 +120,15 @@ export function showCreator(engine, onDone, slot = null) {
     colors: ['#e63946', '#ffffff'],
   };
 
-  // preview world: a freshly mowed pixel-art lawn, the kid on a chalk center spot
-  engine.loadWorld(
-    {
-      group: new THREE.Group(),
-      colliders: [],
-      interact: [],
-      zones: {},
-      spawn: { x: 0, z: 0, rot: 0 },
-      backdrop: { tile: lawnTile(), center: chalkCircle(32, PZ, 600) },
-    },
-    { x: 0, z: 0, rot: 0 },
-  );
+  // preview world: a freshly mowed lawn, the kid on a chalk center spot
+  engine.loadWorld(buildCreatorLawn(), { x: 0, z: 0, rot: 0 });
   engine.setTimeOfDay(13 * 60, false);
   const refresh = () => {
     engine.setPlayer({ id: 'PLAYER', ...look, perk: cfg.perk, heightIn: 50, grade: 3 });
     engine.player.root.visible = true;
   };
   refresh();
-  engine.cinematic({ x: 0, z: 0 }, 3.3, { height: 1.2, spin: 0, angle: 0 }); // faces you; the player turns it
+  engine.cinematic({ x: 0, z: 0 }, 3.3, { height: 0.55, spin: 0, angle: 0 }); // faces you; the player turns it
   engine.cine.look.y = 0.72; // re-aimed at the kid's middle each frame below
   engine.cine.turnPlayer = true; // the turn buttons spin your kid (front / back)
   engine.setPreviewMode(true);
@@ -566,7 +554,7 @@ export function showCreator(engine, onDone, slot = null) {
     const free = Math.max(80, r.height - (ctrl ? ctrl.offsetHeight + 24 : 60)); // room above the turn buttons
     const ch = engine.player ? engine.player.height : 2.2;
     engine.cine.look.y = ch / 2; // aim at the kid's middle
-    engine.cine.maxPpm = Math.min((free * 0.88) / (ch * PY), (r.width * 0.92) / (ch * 0.62));
+    engine.cine.maxPpm = Math.min((free * 0.88) / ch, (r.width * 0.92) / (ch * 0.62));
     engine.setViewCenter(r.left + r.width / 2, r.top + 12 + free / 2);
   };
   requestAnimationFrame(frame);

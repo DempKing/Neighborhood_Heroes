@@ -4,7 +4,7 @@
 // keyboard / touch / controller input, the pause menu and "sim the rest".
 import { simGame } from '../game/league.js';
 import { RULES, createLive, resultOf, step } from '../game/play/index.js';
-import * as THREE from '../world2d/three2d.js';
+import * as THREE from 'three';
 import { crowdCheer, sfx } from './audio.js';
 import { $, btn, h, modal, modalOpen } from './dom.js';
 

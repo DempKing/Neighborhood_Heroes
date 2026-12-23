@@ -9,7 +9,7 @@ import { eventCredits } from '../src/game/leagueStats.js';
 import { RULES, createLive, resultOf, runHeadless, step } from '../src/game/play/index.js';
 import { bestLineup } from '../src/game/team.js';
 import { newGame, statsOf } from '../src/game/state.js';
-import { FIELD_SIZE } from '../src/world2d/fields.js';
+import { FIELD_SIZE } from '../src/world3d/fields.js';
 import { opts } from './helpers.mjs';
 
 /** Field info like the one the venue builds (diamond laid out like buildDiamond). */

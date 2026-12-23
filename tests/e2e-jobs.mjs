@@ -13,6 +13,8 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const page = await browser.newPage({ viewport: { width: 1366, height: 800 } });
+// Software rendering is slow, so test on the lightest graphics setting.
+await page.addInitScript(() => localStorage.setItem('nh-quality', 'low'));
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}\n${e.stack}`));
 page.on('console', (m) => {

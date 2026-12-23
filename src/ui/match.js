@@ -24,8 +24,8 @@ import { hashString, mulberry32 } from '../game/rng.js';
 import { getKid, heightOf, kidGrade, playerGrade } from '../game/state.js';
 import { homeGameRevenue, upgradeCap } from '../game/team.js';
 import { dayInfo } from '../game/time.js';
-import { adultLook, ball as ballMesh, lookFromKid } from '../world2d/looks.js';
-import * as THREE from '../world2d/three2d.js';
+import { adultLook, ball as ballMesh, lookFromKid } from '../world3d/looks.js';
+import * as THREE from 'three';
 import { crowdCheer, duckMusic, sfx, startCrowd, stopCrowd } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 import { playerLook } from './game.js';
@@ -313,7 +313,6 @@ export function playMatch(game, g, opp, week, { live = true } = {}) {
   e.cinematic({ x: f.cx, z: f.cz }, Math.max(f.L, f.W) * 0.62, {
     height: Math.max(f.L, f.W) * 0.42,
     spin: 0,
-    angle: sport === 'baseball' ? -0.6 : 0,
   });
 
   // overlay

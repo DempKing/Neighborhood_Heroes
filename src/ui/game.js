@@ -21,8 +21,8 @@ import { markAbsent, markTardy, playerClass, seatChart, teacherInfo } from '../g
 import { addLog, heightOf, playerGrade, saveToStorage, yearOf } from '../game/state.js';
 import { practiceToday } from '../game/team.js';
 import { dayInfo, formatTime, nextClassBlock } from '../game/time.js';
-import { lookFromKid } from '../world2d/looks.js';
-import * as THREE from '../world2d/three2d.js';
+import { lookFromKid } from '../world3d/looks.js';
+import * as THREE from 'three';
 import { sfx } from './audio.js';
 import { enterClass, exitClass, resumeClass } from './classroom.js';
 import { $, ask, clear, closeTopModal, h, modal, modalOpen, toast } from './dom.js';

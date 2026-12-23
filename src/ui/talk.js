@@ -28,18 +28,17 @@ import {
 import { addLog, kidGrade } from '../game/state.js';
 import { attraction, isRegistered, kidSchoolAverage } from '../game/team.js';
 import { formatTime } from '../game/time.js';
-import { OUTFIT } from '../world2d/build.js';
-import { pixelPortrait } from '../world2d/sprites.js';
+import { OUTFIT } from '../world3d/build.js';
+import { portraitCanvas } from '../world3d/portraits.js';
 import { sfx } from './audio.js';
 import { $, btn, clear, h, modal, money, toast } from './dom.js';
 import { playKidGame } from './minigames.js';
 import { handleSpot } from './places.js';
 
-/** A kid portrait: a pixel-art head-and-shoulders crop of their sprite. */
+/** A kid portrait: a head-and-shoulders render of their 3D character. */
 export function portrait(kid, size = 110) {
   const bg = OUTFIT[kid.looks && kid.looks.favorite_color] || '#bde0fe';
-  const px = Math.max(2, Math.round((size * 2) / 22));
-  return framed(pixelPortrait({ id: kid.id }, bg, px));
+  return framed(portraitCanvas({ id: kid.id }, bg, size * 2));
 }
 
 /** A portrait in a frame. */
