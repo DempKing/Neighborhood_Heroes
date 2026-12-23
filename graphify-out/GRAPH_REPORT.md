@@ -1,95 +1,97 @@
 # Graph Report - Neighborhood_Heroes  (2026-12-23)
 
 ## Corpus Check
-- 147 files · ~596,226 words
+- 153 files · ~614,147 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 3, .csv 3, .vdf 1)
 
 ## Summary
-- 1789 nodes · 6805 edges · 58 communities (52 shown, 6 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 138 edges (avg confidence: 0.85)
+- 1851 nodes · 7018 edges · 62 communities (57 shown, 5 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 145 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3f982d95`
+- Built from commit: `afd1d912`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - kidModel.js
-- time.js
+- game/school.js
 - mulberry32
 - shade
 - portraits.js
 - build.js
 - Engine
-- game/league.js
+- game/social.js
 - sky.js
 - places.js
 - Web Deploy Workflow
 - Game Loop & Achievements
 - Build Scripts & Browser Tests
 - engine.js
-- h
+- game/team.js
 - charstyle/hair.js
-- game/social.js
+- talk.js
 - figure.js
-- dayInfo
+- game/league.js
 - .tick
-- match.js
+- game.js
 - .loadWorld
 - Kid Generator Tools
-- ._snapCamera
+- houses.js
 - world3d/hair.js
 - audio.js
-- game/school.js
+- sfx
 - Desktop Build Workflow
 - prompts.mjs
-- seasons.js
+- time.js
 - dev/scenes.js
 - Match Simulation
-- sfx
+- faces.js
 - Match Play-by-Play
 - ui/input.js
-- game/team.js
+- assemble
 - clamp
 - npm Scripts
 - steps
 - Desktop Packaging Config
 - state.js
 - Dev Dependencies
-- world.js
+- figureBody.js
 - Character
-- dialogue.js
-- m
+- textures.js
+- play.test.mjs
+- nature.js
 - Package Info & Steam
 - Electron Desktop Shell
-- title.js
+- clay.js
+- e2e-sports.mjs
+- logo.js
+- figureShader.js
+- creator.js
 - @eslint/js
-- settings.js
 - .prettierrc.json
 - manifest.json
 - renders.js
-- routines.js
+- world.js
 - Builder
-- livePlay.js
-- $
+- match.js
+- h
 
 ## God Nodes (most connected - your core abstractions)
 1. `h()` - 100 edges
 2. `dayInfo()` - 80 edges
 3. `$` - 75 edges
-4. `sfx()` - 72 edges
-5. `modal()` - 70 edges
-6. `clamp()` - 65 edges
-7. `toast()` - 64 edges
-8. `shade()` - 64 edges
+4. `shade()` - 73 edges
+5. `sfx()` - 72 edges
+6. `modal()` - 70 edges
+7. `clamp()` - 65 edges
+8. `toast()` - 64 edges
 9. `btn()` - 51 edges
 10. `mulberry32()` - 49 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `fieldFor()` --calls--> `fieldSizes()`  [EXTRACTED]
-  tests/play.test.mjs → src/data/fieldSizes.js
 - `specForLook()` --calls--> `adultSpec()`  [EXTRACTED]
   src/world3d/kidModel.js → art/charstyle/adults.js
 - `specForLook()` --calls--> `kidSpec()`  [EXTRACTED]
@@ -98,6 +100,8 @@
   src/ui/phone/team.js → art/charstyle/figure.js
 - `specForLook()` --calls--> `lookSpec()`  [EXTRACTED]
   src/world3d/kidModel.js → art/charstyle/figure.js
+- `fieldFor()` --calls--> `fieldSizes()`  [EXTRACTED]
+  tests/play.test.mjs → src/data/fieldSizes.js
 
 ## Import Cycles
 - 2-file cycle: `src/ui/game.js -> src/ui/match.js -> src/ui/game.js`
@@ -116,143 +120,143 @@
 - 5-file cycle: `src/ui/phone.js -> src/ui/phone/settings.js -> src/ui/phone/social.js -> src/ui/talk.js -> src/ui/places.js -> src/ui/phone.js`
 - 5-file cycle: `src/ui/phone.js -> src/ui/phone/registry.js -> src/ui/phone/money.js -> src/ui/talk.js -> src/ui/places.js -> src/ui/phone.js`
 
-## Communities (58 total, 6 thin omitted)
+## Communities (62 total, 5 thin omitted)
 
 ### Community 0 - "kidModel.js"
-Cohesion: 0.06
-Nodes (36): BROW_DARK, HALF_TORUS, ARC, BROWS, cache, FACE, faceFor(), HEAD (+28 more)
+Cohesion: 0.10
+Nodes (23): STUFF, facePatch(), hairBulk(), STYLE_ALIASES, sculptHat(), BANDS, BLOB, cloth() (+15 more)
 
-### Community 1 - "time.js"
-Cohesion: 0.12
-Nodes (29): roomNumber(), SCHOOL_BLOCKS, applyPunishment(), askPrincipal(), currentPeriod(), letterFor(), playerClass(), weeklyGradeCheck() (+21 more)
+### Community 1 - "game/school.js"
+Cohesion: 0.07
+Nodes (51): GENERIC, LINES, PARENT_LINES, SNITCH_LINES, READING, SCIENCE, SOCIAL, SPELLING (+43 more)
 
 ### Community 2 - "mulberry32"
-Cohesion: 0.16
-Nodes (45): mulberry32(), buildLocation(), TORUS, finishArea(), makeArea(), wallPicture(), BUILDERS, act() (+37 more)
+Cohesion: 0.20
+Nodes (39): jobReady(), hashString(), mulberry32(), venue(), buildLocation(), specFor(), TORUS, finishArea() (+31 more)
 
 ### Community 3 - "shade"
-Cohesion: 0.05
-Nodes (64): BOX, CONE, CYL, RBOX, shade(), SPHERE_LO, armchair(), beanbag() (+56 more)
+Cohesion: 0.07
+Nodes (51): shade(), SPHERE_LO, armchair(), beanbag(), bed(), bulletinBoard(), chair(), computerDesk() (+43 more)
 
 ### Community 4 - "portraits.js"
-Cohesion: 0.42
-Nodes (8): pal(), specForLook(), cache, cached(), figureCanvas(), portraitCanvas(), setup(), shoot()
+Cohesion: 0.38
+Nodes (9): pal(), specForLook(), matFor(), cache, cached(), figureCanvas(), portraitCanvas(), setup() (+1 more)
 
 ### Community 5 - "build.js"
-Cohesion: 0.05
-Nodes (53): three, arrays(), CAPSULE, clamp255(), col, CYL6, e3, GABLE (+45 more)
+Cohesion: 0.06
+Nodes (36): three, CAPSULE, clamp255(), col, CONE, CYL6, e3, GABLE (+28 more)
 
-### Community 7 - "game/league.js"
-Cohesion: 0.14
-Nodes (27): aiRecruit(), announcerTier(), buildSchedule(), busted(), ensureSeason(), EXTRA_JR_TEAMS, finalizeSchedule(), forfeitResult() (+19 more)
+### Community 7 - "game/social.js"
+Cohesion: 0.10
+Nodes (40): mowJobs(), weatherFor(), busted(), maybeScandalOffer(), ringerCandidate(), ringerCheck(), rivalCount(), sumStats() (+32 more)
 
 ### Community 8 - "sky.js"
-Cohesion: 0.17
-Nodes (9): A, B, background(), clouds(), DAY, dayAt(), lerpC(), ridge() (+1 more)
+Cohesion: 0.14
+Nodes (12): bindInput(), moveRing(), A, B, background(), clouds(), DAY, dayAt() (+4 more)
 
 ### Community 9 - "places.js"
-Cohesion: 0.09
-Nodes (53): CORE_SUBJECTS, ASK_COOLDOWN, ASK_MAX, ASK_MIN, askChance(), askParents(), buy(), CHORES (+45 more)
+Cohesion: 0.12
+Nodes (37): CORE_SUBJECTS, JOBS, ASK_COOLDOWN, ASK_MAX, ASK_MIN, askChance(), askParents(), buy() (+29 more)
 
 ### Community 10 - "Web Deploy Workflow"
 Cohesion: 0.05
 Nodes (39): env, outputs, runs-on, steps, concurrency, cancel-in-progress, group, environment (+31 more)
 
 ### Community 11 - "Game Loop & Achievements"
-Cohesion: 0.08
-Nodes (20): ACHIEVEMENTS, checkAchievements(), collectPickup(), knowsName(), markAbsent(), markTardy(), saveToStorage(), ask() (+12 more)
+Cohesion: 0.11
+Nodes (9): saveToStorage(), exitClass(), toast(), Game, tagFor(), onDismissal(), handleSpot(), hireAdult() (+1 more)
 
 ### Community 12 - "Build Scripts & Browser Tests"
 Cohesion: 0.07
-Nodes (32): H, list, m, root, W, zip, dev, fontCss() (+24 more)
+Nodes (24): manifest, root, H, list, m, root, W, zip (+16 more)
 
 ### Community 13 - "engine.js"
-Cohesion: 0.16
-Nodes (11): nameplate(), roundRect(), sprite(), has(), updateAreas(), dropTag(), bindInput(), moveRing() (+3 more)
+Cohesion: 0.24
+Nodes (8): sprite(), easeCut(), has(), updateAreas(), mulberry(), TAN, buildCharacter(), U
 
-### Community 14 - "h"
-Cohesion: 0.10
-Nodes (57): KIDS_META, shortName(), DRILLS, POSITIONS, STAT_CODES, STAT_NAMES, getKid(), hasItem() (+49 more)
+### Community 14 - "game/team.js"
+Cohesion: 0.05
+Nodes (110): ADULTS, DRILLS, FIELDS, GEAR, ITEMS, PLAYER_TRAIN_CAP, POSITIONS, STAFF_ROLES (+102 more)
 
 ### Community 15 - "charstyle/hair.js"
-Cohesion: 0.18
-Nodes (29): browsSvg(), emblemSvg(), faceSvg(), garment(), headAccessories(), mittenHand(), patternSvg(), quadAt() (+21 more)
+Cohesion: 0.19
+Nodes (28): browsSvg(), emblemSvg(), faceSvg(), garment(), headAccessories(), mittenHand(), patternSvg(), quadAt() (+20 more)
 
-### Community 16 - "game/social.js"
-Cohesion: 0.09
-Nodes (68): KID_BY_ID, kidName(), KIDS, ITEMS, acceptRinger(), declineRinger(), pick(), describeSlot() (+60 more)
+### Community 16 - "talk.js"
+Cohesion: 0.13
+Nodes (41): kidName(), shortName(), jobUnlocked(), acceptRinger(), declineRinger(), sharedClasses(), addFriendship(), askWhatItTakes() (+33 more)
 
 ### Community 17 - "figure.js"
-Cohesion: 0.08
-Nodes (35): ADULT_CAST, adultSpec(), BUILDS, manifest, root, AVG_IN, BAND(), BAND_HEADS (+27 more)
+Cohesion: 0.09
+Nodes (27): AVG_IN, BAND(), BAND_HEADS, BAND_SHOULDER, BUILD, DIGITS, EMBLEM_BY_LIKE, FACE_BY_PERSONALITY (+19 more)
 
-### Community 18 - "dayInfo"
-Cohesion: 0.11
-Nodes (54): advance(), GAME_TIME, newSchoolYear(), nextGameInfo(), skipDay(), skipToNextGame(), skipToNextYear(), sleep() (+46 more)
+### Community 18 - "game/league.js"
+Cohesion: 0.10
+Nodes (46): KID_BY_ID, KIDS_META, PRIZES, endSeason(), EXTRA_JR_TEAMS, forfeitScore(), LAST_REGULAR_WEEK, ordinal() (+38 more)
 
 ### Community 19 - ".tick"
 Cohesion: 0.24
 Nodes (9): autoWalkStep(), faceAndTalk(), setFocus(), updateFocus(), collide(), turnTo(), updateNPCs(), updatePlayer() (+1 more)
 
-### Community 20 - "match.js"
-Cohesion: 0.18
-Nodes (24): gameSeed(), kitBottoms(), playerForfeitReason(), recordResult(), simGame(), simOtherGames(), teamColors(), hashString() (+16 more)
-
-### Community 21 - ".loadWorld"
-Cohesion: 0.22
-Nodes (3): disposeTree(), mulberry(), buildCharacter()
+### Community 20 - "game.js"
+Cohesion: 0.14
+Nodes (38): SCHOOL_BLOCKS, advance(), finishPractice(), GAME_TIME, newSchoolYear(), nextGameInfo(), restartSeasonLeague(), skipDay() (+30 more)
 
 ### Community 22 - "Kid Generator Tools"
 Cohesion: 0.13
 Nodes (11): background_model(), cut(), main(), trim(), build_kid(), clamp(), letter(), main() (+3 more)
 
+### Community 23 - "houses.js"
+Cohesion: 0.11
+Nodes (12): BOX, CYL, RBOX, apartment(), frontDoor(), gableRoof(), house(), sideRoof() (+4 more)
+
 ### Community 24 - "world3d/hair.js"
-Cohesion: 0.26
-Nodes (20): mix(), addHat(), baseHairline(), buildHair(), geomFrom(), gridGeom(), HAIRLINE, hatLine() (+12 more)
+Cohesion: 0.22
+Nodes (26): mix(), rgbOf(), colorOf(), baseHairline(), buildHair(), geomFrom(), HAIRLINE, hatLine() (+18 more)
 
 ### Community 25 - "audio.js"
-Cohesion: 0.28
-Nodes (14): ac(), crowdCheer(), crowdLevel(), noise(), NOTE(), padNote(), pluck(), PROGS (+6 more)
+Cohesion: 0.20
+Nodes (20): ac(), crowdCheer(), crowdLevel(), getMusicVolume(), getVolume(), noise(), NOTE(), padNote() (+12 more)
 
-### Community 26 - "game/school.js"
-Cohesion: 0.10
-Nodes (45): READING, SCIENCE, SOCIAL, SPELLING, mowJobs(), roundRobin(), randInt(), seeded() (+37 more)
+### Community 26 - "sfx"
+Cohesion: 0.13
+Nodes (36): knowsName(), addPrep(), neighborsOf(), noteBusted(), passNote(), quizHints(), quizSeconds(), teacherInfo() (+28 more)
 
 ### Community 27 - "Desktop Build Workflow"
 Cohesion: 0.08
 Nodes (23): CSC_IDENTITY_AUTO_DISCOVERY, jobs, package, os, name, on, push, workflow_dispatch (+15 more)
 
 ### Community 28 - "prompts.mjs"
-Cohesion: 0.14
-Nodes (17): accText(), ADULT_SHOES, bottomText(), BROW, col(), COLOR, describe(), EMBLEM (+9 more)
+Cohesion: 0.10
+Nodes (24): ADULT_CAST, adultSpec(), BUILDS, CLOTH, SKIN, accText(), ADULT_SHOES, bottomText() (+16 more)
 
-### Community 29 - "seasons.js"
-Cohesion: 0.27
-Nodes (15): SPORTS, restartSeasonLeague(), chooseNextSport(), LATE_SIGNUP_WEEK, likelyRecruits(), nextSeasonInfo(), seasonEntry(), signupOpen() (+7 more)
+### Community 29 - "time.js"
+Cohesion: 0.21
+Nodes (15): applySignup(), LATE_SIGNUP_WEEK, nextSeasonInfo(), seasonEntry(), signupOpen(), yearOf(), isRegistered(), DAY_START (+7 more)
 
 ### Community 30 - "dev/scenes.js"
-Cohesion: 0.16
-Nodes (12): div, eng, nk, off, q, sx, sz, tier (+4 more)
+Cohesion: 0.20
+Nodes (9): div, eng, nk, off, q, sx, sz, tier (+1 more)
 
 ### Community 31 - "Match Simulation"
 Cohesion: 0.33
 Nodes (18): advanceHit(), avg(), baseball(), basketball(), byPos(), decide(), football(), ghost (+10 more)
 
-### Community 32 - "sfx"
-Cohesion: 0.38
-Nodes (11): sfx(), runQuiz(), modal(), onDismissal(), playKidGame(), quiz(), rps(), RPS_GAMES (+3 more)
+### Community 32 - "faces.js"
+Cohesion: 0.17
+Nodes (19): BROW_DARK, HAIR, ARC, bell(), cache, faceFor(), features(), headAt() (+11 more)
 
 ### Community 33 - "Match Play-by-Play"
 Cohesion: 0.35
 Nodes (18): baseballPlay(), basketballPlay(), COURT, courtSpot(), dirOf(), footballPlay(), nidOf(), other() (+10 more)
 
 ### Community 34 - "ui/input.js"
-Cohesion: 0.30
-Nodes (13): applyTouchPref(), candidates(), center(), coarse(), key(), listeners, navScope(), readPref() (+5 more)
+Cohesion: 0.24
+Nodes (16): applyTouchPref(), candidates(), center(), coarse(), key(), listeners, navScope(), readPref() (+8 more)
 
-### Community 35 - "game/team.js"
-Cohesion: 0.11
-Nodes (43): FIELDS, GEAR, UPGRADES, finishPractice(), applyPractice(), attraction(), buyGear(), buyUpgrade() (+35 more)
+### Community 35 - "assemble"
+Cohesion: 0.22
+Nodes (9): merge(), Clay, smooth(), sculptBody(), torsoOf(), assemble(), packOf(), restOn() (+1 more)
 
 ### Community 36 - "clamp"
 Cohesion: 0.05
@@ -271,20 +275,28 @@ Cohesion: 0.13
 Nodes (15): build, appId, asarUnpack, directories, files, linux, mac, productName (+7 more)
 
 ### Community 40 - "state.js"
-Cohesion: 0.11
-Nodes (29): SPORT_IDS, matchSide(), eventCredits(), recordGameStats(), createLive(), pickUser(), deleteSlot(), deserialize() (+21 more)
+Cohesion: 0.23
+Nodes (12): KIDS, SPORT_IDS, ACHIEVEMENTS, checkAchievements(), deserialize(), newGame(), SAVE_KEY, SAVE_SLOTS (+4 more)
 
 ### Community 41 - "Dev Dependencies"
 Cohesion: 0.12
 Nodes (16): devDependencies, esbuild@0.24.2, eslint@9.14.0, @fontsource/fredoka@^5.3.1, @fontsource/lilita-one@^5.2.5, @fontsource/nunito@^5.2.5, http-server@14.1.1, prettier@3.4.2 (+8 more)
 
-### Community 42 - "world.js"
-Cohesion: 0.06
-Nodes (37): ADULTS, GEAR_IDS, JOBS, LOCATIONS, NEIGHBORHOODS, PAIR_A, PAIR_B, PERKS (+29 more)
+### Community 42 - "figureBody.js"
+Cohesion: 0.21
+Nodes (16): lerp(), block(), DEPTH, DEPTH_ROUND, hand(), LONG, outfit(), sculptArms() (+8 more)
 
-### Community 44 - "dialogue.js"
-Cohesion: 0.40
-Nodes (4): GENERIC, LINES, PARENT_LINES, SNITCH_LINES
+### Community 44 - "textures.js"
+Cohesion: 0.24
+Nodes (12): block(), cache, canvas(), chainTexture(), chalkboardTexture(), courses(), finish(), netTexture() (+4 more)
+
+### Community 45 - "play.test.mjs"
+Cohesion: 0.11
+Nodes (20): FIELD_SIZE, fieldScale(), fieldSizes(), scaleOf(), TUNED, eventCredits(), createLive(), m (+12 more)
+
+### Community 46 - "nature.js"
+Cohesion: 0.22
+Nodes (12): PRISM, bush(), clump(), CLUMPS, CONE_SOFT, fence(), flowers(), LEAF (+4 more)
 
 ### Community 47 - "Package Info & Steam"
 Cohesion: 0.14
@@ -294,55 +306,67 @@ Nodes (14): author, description, electron-builder@25.1.8, license, main, name, o
 Cohesion: 0.17
 Nodes (6): { app, BrowserWindow, ipcMain, Menu }, fs, path, { contextBridge, ipcRenderer }, electron@33.4.11, electron
 
-### Community 54 - "title.js"
-Cohesion: 0.11
-Nodes (39): applyKnowledge(), better(), knowledgeOn(), knowledgeSummary(), knownOf(), setKnowledgeOn(), HILLTOP_TEAM, freeSlot() (+31 more)
+### Community 49 - "clay.js"
+Cohesion: 0.21
+Nodes (10): AROUND, col, col2, colors, cross(), curve(), dist(), dot() (+2 more)
+
+### Community 50 - "e2e-sports.mjs"
+Cohesion: 0.45
+Nodes (10): check(), errors, giveBall(), keyboard(), leave(), pad(), root, start() (+2 more)
+
+### Community 51 - "logo.js"
+Cohesion: 0.56
+Nodes (8): basketball(), buildLogo(), el(), gradient(), placed(), shine(), soccerBall(), word()
+
+### Community 52 - "figureShader.js"
+Cohesion: 0.25
+Nodes (7): FIGURE_COLOR, FIGURE_FRAG_HEAD, FIGURE_NORMAL, FIGURE_OUT, FIGURE_ROUGH, FIGURE_VERT, FIGURE_VERT_HEAD
+
+### Community 54 - "creator.js"
+Cohesion: 0.08
+Nodes (51): PERKS, STAT_POINTS, applyKnowledge(), better(), knowledgeOn(), knowledgeSummary(), knownOf(), setKnowledgeOn() (+43 more)
 
 ### Community 60 - "@eslint/js"
 Cohesion: 0.40
 Nodes (4): @eslint/js@9.14.0, globals@15.12.0, @eslint/js, globals
 
-### Community 61 - "settings.js"
-Cohesion: 0.46
-Nodes (7): serialize(), getMusicVolume(), getVolume(), setMusicVolume(), setTouchPref(), touchPref(), settingsTab()
-
 ### Community 64 - ".prettierrc.json"
 Cohesion: 0.50
 Nodes (3): printWidth, singleQuote, trailingComma
 
-### Community 74 - "routines.js"
-Cohesion: 0.21
-Nodes (19): classFor(), HOOD_BY_NAME, parseSpot(), PLAYER_LUNCH, RECESS_ZONES, sectionSubjects(), atHilltop(), evening() (+11 more)
+### Community 74 - "world.js"
+Cohesion: 0.08
+Nodes (40): classFor(), GEAR_IDS, HOOD_BY_NAME, LOCATIONS, NEIGHBORHOODS, PAIR_A, PAIR_B, parseSpot() (+32 more)
 
 ### Community 76 - "Builder"
-Cohesion: 0.11
-Nodes (45): FIELD_SIZE, fieldScale(), fieldSizes(), scaleOf(), TUNED, addPickups(), startMowing(), startPaperRoute() (+37 more)
-
-### Community 77 - "livePlay.js"
-Cohesion: 0.12
-Nodes (24): mvpOf(), resultOf(), runHeadless(), step(), inputMode(), SPRINT_PUSH, playLive(), end() (+16 more)
-
-### Community 78 - "$"
 Cohesion: 0.13
-Nodes (25): isGroundedHome(), appGlyph(), BG, GLYPHS, iconBackground(), exitClass(), $, append() (+17 more)
+Nodes (37): addAdults(), addPickups(), buildArena(), canopy(), crowd(), lightTower(), MAXED, resample() (+29 more)
+
+### Community 77 - "match.js"
+Cohesion: 0.08
+Nodes (42): announcerTier(), gameSeed(), simGame(), teamColors(), duckMusic(), $, append(), closeTopModal() (+34 more)
+
+### Community 78 - "h"
+Cohesion: 0.14
+Nodes (30): lemonadeBuyChance(), lemonadeTaste(), lemonadeTraffic(), itemCount(), formatTime(), appGlyph(), BG, GLYPHS (+22 more)
 
 ## Knowledge Gaps
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `three` connect `build.js` to `kidModel.js`, `Match Play-by-Play`, `mulberry32`, `shade`, `portraits.js`, `sky.js`, `Dev Dependencies`, `places.js`, `Game Loop & Achievements`, `Builder`, `engine.js`, `Package Info & Steam`, `match.js`, `world3d/hair.js`, `dev/scenes.js`?**
-  _High betweenness centrality (0.103) - this node is a cross-community bridge._
+- **Why does `three` connect `build.js` to `kidModel.js`, `mulberry32`, `shade`, `portraits.js`, `sky.js`, `engine.js`, `game.js`, `world3d/hair.js`, `prompts.mjs`, `faces.js`, `Match Play-by-Play`, `Dev Dependencies`, `textures.js`, `nature.js`, `Package Info & Steam`, `clay.js`, `Builder`, `match.js`, `h`?**
+  _High betweenness centrality (0.113) - this node is a cross-community bridge._
 - **Should `kidModel.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.06342780026990553 - nodes in this community are weakly interconnected._
-- **Why does `clamp()` connect `clamp` to `mulberry32`, `game/team.js`, `game/league.js`, `places.js`, `h`, `game/social.js`, `dayInfo`, `game/school.js`, `Match Simulation`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
-- **Should `time.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.11794871794871795 - nodes in this community are weakly interconnected._
-- **Why does `mulberry32()` connect `mulberry32` to `shade`, `clamp`, `build.js`, `state.js`, `sky.js`, `world.js`, `Builder`, `match.js`, `world3d/hair.js`, `game/school.js`, `Match Simulation`?**
-  _High betweenness centrality (0.050) - this node is a cross-community bridge._
+  _Cohesion score 0.10461538461538461 - nodes in this community are weakly interconnected._
+- **Why does `clamp()` connect `clamp` to `game/school.js`, `mulberry32`, `game/social.js`, `places.js`, `h`, `game/team.js`, `talk.js`, `game/league.js`, `game.js`, `Match Simulation`?**
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
+- **Should `game/school.js` be split into smaller, more focused modules?**
+  _Cohesion score 0.06775956284153005 - nodes in this community are weakly interconnected._
+- **Why does `Engine` connect `Engine` to `sky.js`, `engine.js`, `.tick`, `.loadWorld`, `creator.js`, `dev/scenes.js`?**
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 - **Should `shade` be split into smaller, more focused modules?**
-  _Cohesion score 0.04677871148459384 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0672316384180791 - nodes in this community are weakly interconnected._
 - **Should `build.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.04576271186440678 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05731707317073171 - nodes in this community are weakly interconnected._
