@@ -8,6 +8,7 @@ import {
   face,
   give,
   go,
+  isUser,
   keepPress,
   lob,
   moveActors,
@@ -64,6 +65,9 @@ export const baseballRules = {
     });
     for (const side of ['home', 'away']) {
       const team = m.team(side);
+      // you bat first for your team, so you're up right away
+      const me = team.findIndex((a) => isUser(m, a));
+      if (me > 0) m.s.order[side] = me;
       let ifn = 0;
       let ofn = 0;
       for (const a of team) {
@@ -74,19 +78,28 @@ export const baseballRules = {
     }
     startHalf(m);
   },
-  userFilter: () => true,
   /** What the two action buttons do right now (null hides a button). */
   labels(m) {
     const S = m.s;
-    const fielding = m.userSide === S.def;
+    const u = m.user;
     if (S.phase === 'pitch') {
-      if (!fielding) return { pass: null, shoot: 'SWING' };
+      if (isUser(m, S.batter)) return { pass: null, shoot: 'SWING' };
       const st = S.pitch.state;
-      return { pass: null, shoot: st === 'ready' ? 'PITCH' : st === 'windup' ? 'LET GO' : null };
+      if (isUser(m, S.pitcher))
+        return { pass: null, shoot: st === 'ready' ? 'PITCH' : st === 'windup' ? 'LET GO' : null };
     }
-    if (S.phase === 'inplay')
-      return fielding ? { pass: 'SWITCH', shoot: 'THROW' } : { pass: 'RUN', shoot: 'BACK' };
-    return { pass: null, shoot: null };
+    if (S.phase === 'inplay' && u) {
+      if (m.userSide === S.def) return { pass: null, shoot: 'THROW' };
+      if (running(m)) return { pass: 'RUN', shoot: 'BACK' };
+    }
+    return { pass: null, shoot: baseballRules.waiting(m) ? 'SPEED UP' : null };
+  },
+  /** Nothing for you to do right now: your team is batting and you're not up or on base. */
+  waiting(m) {
+    const S = m.s;
+    if (!m.user) return true;
+    if (m.userSide !== S.off || S.phase === 'over' || S.phase === 'between') return false;
+    return !isUser(m, S.batter) && !S.runners.includes(m.user) && !running(m);
   },
   progress: (m) => Math.min(1, ((m.s.inning - 1) * 2 + (m.s.top ? 0 : 1) + m.s.outs / 3) / (INNINGS * 2)),
   update(m, dt, acts) {
@@ -112,6 +125,12 @@ export const baseballRules = {
     else if (S.phase === 'inplay') playTick(m, dt, acts);
     m.hint = hintFor(m);
   },
+};
+
+/** Are you running the bases on this play? */
+const running = (m) => {
+  const st = m.s.phase === 'inplay' && m.user ? m.s.runState.get(m.user) : null;
+  return !!st && !st.out && st.at < 4;
 };
 
 // Geometry
@@ -228,7 +247,6 @@ function nextBatter(m) {
   S.pitcher = m.team(S.def).find((a) => a.slot === 'P') || m.team(S.def)[0];
   S.balls = 0;
   S.strikes = 0;
-  if (m.userSide) m.user = m.userSide === S.off ? b : S.pitcher;
   newPitch(m);
 }
 
@@ -275,9 +293,8 @@ function pitchTick(m, dt, acts) {
   const b = m.ball;
   positions(m, dt);
   moveActors(m, dt, m.bounds);
-  const userPitches = m.userSide === S.def;
-  const userBats = m.userSide === S.off;
-  if (userPitches) m.user = pitcher;
+  const userPitches = isUser(m, pitcher);
+  const userBats = isUser(m, batter);
   P.t += dt;
   if (P.state === 'ready') {
     carryBall(m, pitcher);
@@ -285,7 +302,7 @@ function pitchTick(m, dt, acts) {
     if (!settled && P.t < 4) return;
     if (userPitches) {
       // a button already held while the batter walked up counts too
-      if (acts.includes('shoot') || m.input.shoot || P.t > 15) {
+      if (acts.includes('shoot') || m.input.shoot || P.t > 10) {
         P.state = 'windup';
         P.t = 0;
       }
@@ -388,7 +405,7 @@ function throwPitch(m, meter) {
   let aim = 0;
   const st = stickOf(m);
   // aim along the plate, whichever way this diamond is turned
-  if (m.userSide === S.def) {
+  if (isUser(m, pitcher)) {
     const side = st ? st.x * m.frame.v.x + st.z * m.frame.v.z : 0;
     if (Math.abs(side) > 0.3) aim = Math.sign(side) * 0.22;
   } else aim = (m.rng() - 0.5) * 0.5;
@@ -410,7 +427,7 @@ function throwPitch(m, meter) {
   pitcher.pose = null;
   m.ball.held = false;
   // AI batter's choice, made as the ball leaves the hand
-  if (m.userSide !== S.off) {
+  if (!isUser(m, S.batter)) {
     const batter = S.batter;
     const inZone = Math.abs(zoff) <= ZONE;
     const eye = stat(batter, 'EYE');
@@ -498,7 +515,6 @@ function contact(m, off, win, loft) {
   for (const st of S.runState.values()) if (!st.forced && !S.play.fly) st.target = st.at + 1; // run on the ground ball
   m.say(cq > 0.85 ? 'CRACK!' : 'CONTACT!', 0.8);
   chooseFielder(m);
-  if (m.userSide) m.user = m.userSide === S.def ? S.play.fielder : batter;
 }
 
 function strikeout(m, swinging) {
@@ -707,7 +723,7 @@ function playTick(m, dt, acts) {
   const b = m.ball;
   P.t += dt;
   if (m.userSide === S.def) fieldInput(m, acts);
-  else if (m.userSide) runInput(m, acts);
+  else if (m.user) runInput(m, acts);
   fieldersAI(m);
   runnersAI(m);
   moveActors(m, dt, m.bounds);
@@ -795,9 +811,12 @@ function fieldersAI(m) {
   const S = m.s;
   const P = S.play;
   const b = m.ball;
+  // you're steering (leave the stick alone and you play your position by yourself)
+  const steering = m.userSide === S.def && b.owner !== m.user && !!stickOf(m);
+  // in case you run somewhere else, the closest teammate goes for the ball too
+  const backup = steering && P.fielder === m.user ? nearest(m.team(S.def), b.x, b.z, m.user) : null;
   for (const a of m.team(S.def)) {
-    // you're steering this one (leave the stick alone and they go for the ball themselves)
-    if (a === m.user && m.userSide === S.def && a === P.fielder && !b.owner && !P.throwing && stickOf(m)) {
+    if (steering && isUser(m, a)) {
       steerUser(m, a);
       a.sprint = true;
       continue;
@@ -806,7 +825,7 @@ function fieldersAI(m) {
       if (!P.selfTag) stop(a);
       continue;
     }
-    if (a === P.fielder && !b.owner && !P.throwing) {
+    if ((a === P.fielder || a === backup) && !b.owner && !P.throwing) {
       // chase: to the meeting point, then straight at the ball
       const target =
         P.bounced || dist(a, P.spot) < 0.5 ? { x: b.x + b.vx * 0.15, z: b.z + b.vz * 0.15 } : P.spot;
@@ -823,7 +842,7 @@ function fieldersAI(m) {
   // if the chaser lost the ball, the nearest takes over
   if (!b.owner && !P.throwing && P.bounced && P.fielder && dist(P.fielder, b) > 4 * m.k) {
     const n = nearest(m.team(S.def), b.x, b.z);
-    if (n && !(m.userSide === S.def && stickOf(m))) P.fielder = n;
+    if (n) P.fielder = n;
   }
 }
 
@@ -833,7 +852,7 @@ function catchOrField(m) {
   const b = m.ball;
   for (const a of m.team(S.def)) {
     if (a.noTouch > 0) continue;
-    const reach = a === P.fielder ? 0.65 : 0.45;
+    const reach = a === P.fielder || isUser(m, a) ? 0.65 : 0.45;
     if (Math.hypot(a.x - b.x, a.z - b.z) > reach || b.y > 2.1) continue;
     if (!P.bounced && fair(m, b.x, b.z) !== null) {
       // a fly ball: catch it for an out (or drop it)
@@ -896,8 +915,8 @@ function decideThrow(m, dt) {
   const P = S.play;
   const f = P.holder;
   P.holdT = (P.holdT || 0) + dt;
-  // hold toward a base and your fielder waits a beat for the button; otherwise they throw to the best one right away
-  const mine = m.userSide === S.def;
+  // you have it: hold toward a base and you wait a beat for the button; otherwise it goes to the best one right away
+  const mine = isUser(m, f);
   if (P.holdT < (mine && P.wantBase == null && !P.selfTag && stickOf(m) ? 0.45 : 0.15)) return;
   const throwSp = (10 + stat(f, 'ARM') / 12) * m.v;
   let best = null;
@@ -961,7 +980,6 @@ function throwArrive(m) {
   give(m, T.to);
   P.holder = T.to;
   P.holdT = 0;
-  if (m.userSide === S.def) m.user = T.to;
   if (T.base == null) {
     P.dead = true;
     return;
@@ -995,27 +1013,20 @@ function outOn(m, r, fielder, base) {
   if (S.outs >= 3) endHalf(m);
 }
 
-/** In the field: E takes the fielder closest to the ball, Space throws (hold toward a base to pick it). */
+/** In the field: the throw button throws (hold toward a base to pick it). */
 function fieldInput(m, acts) {
   const S = m.s;
   const P = S.play;
   const b = m.ball;
+  const mine = b.owner === m.user && P.holder === m.user;
   for (const act of acts) {
-    if ((act === 'pass' || act === 'switch') && !b.owner && !P.throwing) {
-      const n = nearest(m.team(S.def), b.x, b.z, m.user);
-      if (n) {
-        P.fielder = n;
-        m.user = n;
-      }
-    } else if (act === 'shoot') {
-      if (b.owner && P.holder === b.owner)
-        P.wantBase = m.tried.has(act) ? 0 : pickBase(m); // pressed early: the best base
-      else keepPress(m, act, 0.5); // throw the moment you've got it
-    }
+    if (act !== 'shoot') continue;
+    if (mine)
+      P.wantBase = m.tried.has(act) ? 0 : pickBase(m); // pressed early: the best base
+    else if (!b.owner) keepPress(m, act, 0.5); // throw the moment you've got it
   }
-  if (!b.owner && !P.throwing && P.fielder) m.user = P.fielder;
   m.tags.clear();
-  const base = stickOf(m) && b.owner && P.holder === b.owner ? pickBase(m) : 0;
+  const base = mine && stickOf(m) ? pickBase(m) : 0;
   if (base) m.tags.set(coverOf(m, base), '🎯');
 }
 
@@ -1037,32 +1048,29 @@ function pickBase(m) {
   return best;
 }
 
-/** On the bases: E sends everybody for one more, Space sends them back / holds them. */
+/** On the bases you run for yourself: one more base, or back to the last one. */
 function runInput(m, acts) {
   const S = m.s;
   const P = S.play;
-  if (P.flyOut) return;
-  const lead = [...S.runState.values()].filter((st) => !st.out && st.at < 4).sort((a, b) => b.at - a.at);
+  const st = S.runState.get(m.user);
+  if (P.flyOut || !st || st.out || st.at > 3) return;
+  const others = [...S.runState.values()].filter((o) => o !== st && !o.out && o.at < 4);
   for (const act of acts) {
     if (act === 'pass') {
       P.order = 'go';
       m.say('GO GO GO!', 0.6);
-      for (const st of lead) {
-        const taken = lead.some((o) => o !== st && o.at === st.at + 1 && o.target === o.at);
-        if (st.target !== st.at)
-          st.extra = true; // on the way already: one more after that
-        else if (!taken) st.target = st.at + 1;
-      }
+      const taken = others.some((o) => o.at === st.at + 1 && o.target === o.at);
+      if (st.target !== st.at)
+        st.extra = true; // on the way already: one more after that
+      else if (!taken) st.target = st.at + 1;
     } else if (act === 'shoot') {
       P.order = 'back';
       m.say('HOLD UP!', 0.6);
-      for (const st of lead) st.extra = false;
-      // forced runners have to keep going; the others turn around if their base is still free
-      for (const [r, st] of S.runState) {
-        if (st.out || st.at < 1 || st.at > 3 || st.target === st.at || st.forced) continue;
-        const behind = lead.some((o) => o !== st && o.target === st.at);
-        if (!behind && dist(r, basePos(m, st.at)) < dist(r, basePos(m, st.target))) st.target = st.at;
-      }
+      st.extra = false;
+      // a forced runner has to keep going; otherwise turn around if your base is still free
+      if (st.at < 1 || st.target === st.at || st.forced) continue;
+      const behind = others.some((o) => o.target === st.at);
+      if (!behind && dist(m.user, basePos(m, st.at)) < dist(m.user, basePos(m, st.target))) st.target = st.at;
     }
   }
 }
@@ -1099,7 +1107,7 @@ function runnersAI(m) {
       const ballFar =
         !b.owner && !P.throwing && Math.hypot(b.x - next.x, b.z - next.z) > 8 * m.k && P.bounced;
       const ahead = [...S.runState.values()].some((o) => o !== st && !o.out && o.target === st.at + 1);
-      const wants = P.order ? st.extra : ballFar; // P.order: you called it yourself
+      const wants = isUser(m, r) && P.order ? st.extra : ballFar; // P.order: you called it yourself
       st.extra = false;
       if (wants && !ahead && st.at < 4 && !P.flyOut) st.target = st.at + 1;
     }
@@ -1169,20 +1177,29 @@ function checkPlayOver(m) {
 
 function hintFor(m) {
   const S = m.s;
-  if (!m.userSide) return '';
+  const u = m.user;
+  if (!u) return '';
+  if (baseballRules.waiting(m)) {
+    const lineup = m.team(S.off);
+    const ahead = (lineup.indexOf(u) - (S.order[S.off] % lineup.length) + lineup.length) % lineup.length;
+    return `${ahead === 0 ? "You're up next!" : `${ahead + 1} batters until your turn.`} Hold {shoot} to speed up`;
+  }
   if (S.phase === 'pitch') {
     const P = S.pitch;
-    if (m.userSide === S.def) {
+    if (isUser(m, S.batter))
+      return '{shoot} to swing when the bar hits the green! Hold up = fly ball, down = grounder';
+    if (isUser(m, S.pitcher)) {
       if (P.state === 'ready') return 'Your pitch! Aim with up / down, then hold {shoot} to wind up';
       if (P.state === 'windup') return 'Let go in the green to throw a strike!';
       return 'Here it comes...';
     }
-    return '{shoot} to swing when the bar hits the green! Hold up = fly ball, down = grounder';
+    if (m.userSide === S.def) return 'Get ready! If the ball comes your way, run it down';
+    return "You're on base. Get ready to run!";
   }
   if (S.phase === 'inplay') {
-    if (m.userSide === S.off) return '{pass} go for the next base · {shoot} hold them back';
-    if (m.ball.owner) return 'Hold {move} toward a base and press {shoot} to throw there';
-    return '{move} to chase the ball · {pass} switch fielder · {shoot} throw as soon as you have it';
+    if (m.userSide === S.off) return running(m) ? '{pass} go for the next base · {shoot} hold up' : '';
+    if (m.ball.owner === u) return 'Hold {move} toward a base and press {shoot} to throw there';
+    return '{move} to chase the ball · {shoot} throw as soon as you have it';
   }
   return '';
 }

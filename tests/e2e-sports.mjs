@@ -43,7 +43,7 @@ async function open(options, init) {
 const start = async (page, sport) => {
   await page.evaluate((s) => {
     localStorage.removeItem('bl-howto');
-    window.__bl.match(s, true);
+    window.__bl.match(s, true, { soccer: 5, basketball: 2, football: 0, baseball: 0 }[s]);
   }, sport);
   await page.waitForSelector('.play-howto');
   await page.waitForTimeout(700); // the scene fades in
@@ -98,8 +98,7 @@ const giveBall = (page) =>
     const S = m.s;
     S.phase = 'live';
     S.restart = S.inbound = S.pass = S.flight = null;
-    const u = m.team(m.userSide).find((a) => a.pos !== 'GK' && a.pos !== 'C');
-    m.user = u;
+    const u = m.user;
     m.ball.owner = m.ball.last = u;
     m.ball.held = false;
     u.x = m.f.cx + 2;
@@ -128,11 +127,19 @@ async function keyboard() {
   await k.press('KeyE');
   await until(
     page,
-    (m) => m.s.pass && m.user === m.s.pass.to,
-    'soccer: passing puts you in control of the receiver',
+    (m) => m.s.pass && !m.s.pass.to.isPlayer && m.user.isPlayer,
+    'soccer: after a pass you are still your own character',
     1500,
   );
-  await until(page, (m) => m.ball.owner === m.user, 'soccer: the receiver runs onto the pass', 4000);
+  await until(page, (m) => m.ball.owner && m.ball.owner !== m.user, 'soccer: a teammate gets it', 4000);
+  await page.evaluate(() => {
+    // somebody back in front of their goal, so you're onside
+    const m = window.__game.livePlay;
+    for (const a of m.team('away').slice(-2)) Object.assign(a, { x: m.f.cx + 15, z: m.f.cz + 9 });
+  });
+  await k.press('KeyE');
+  await until(page, (m) => m.s.pass?.to === m.user, 'soccer: calling for the ball gets you a pass', 3000);
+  await until(page, (m) => m.ball.owner === m.user, 'soccer: you run onto it by yourself', 4000);
   await giveBall(page);
   await k.down('Space');
   await until(page, (m) => m.meter && m.meter.v > 0.6, 'soccer: holding shoot charges the meter', 3000);
@@ -188,7 +195,7 @@ async function keyboard() {
   await k.press('Digit2');
   await until(
     page,
-    (m) => m.user === window.__want && m.s.play.thrown,
+    (m) => m.s.play.pass?.to === window.__want && m.user.isPlayer,
     'football: 2 throws to receiver 2',
     1500,
   );
@@ -285,7 +292,7 @@ async function touch() {
   await page.tap('.play-target >> nth=0');
   await until(
     page,
-    (m) => m.user === window.__want && m.s.play.thrown,
+    (m) => m.s.play.pass?.to === window.__want && m.user.isPlayer,
     'touch: tapping a receiver throws to them',
     1500,
   );

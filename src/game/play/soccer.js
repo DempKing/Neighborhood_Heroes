@@ -3,29 +3,32 @@
 import {
   aimOf,
   assisted,
+  callFor,
+  calling,
   carry,
   clamp,
-  controlReceiver,
-  defendWith,
   dirOf,
   dist,
   face,
   give,
   go,
+  isUser,
   keepPress,
-  launch,
   laneBlocked,
+  launch,
   lead,
+  lob,
   moveActors,
   moveBall,
   nearest,
   other,
   passTarget,
+  passToUser,
+  safeTarget,
   stat,
   steerUser,
   stickOf,
   stop,
-  switchUser,
 } from './core.js';
 
 const HALF = 150; // real seconds per half
@@ -46,6 +49,7 @@ export const soccerRules = {
       pass: null,
       lastPass: null,
       shot: null,
+      build: null, // a keeper playing the ball out: the other team stays back (see buildUp)
     };
     for (const side of ['home', 'away']) {
       const team = m.team(side);
@@ -66,15 +70,22 @@ export const soccerRules = {
     };
     kickoff(m, 'home', true);
   },
-  userFilter: (a) => a.pos !== 'GK',
   /** What the two action buttons do right now (null hides a button). */
   labels(m) {
     const S = m.s;
+    const u = m.user;
+    if (!u) return { pass: null, shoot: null };
     const R = S.phase === 'restart' ? S.restart : null;
-    if (R && R.taker === m.user)
-      return { pass: R.type === 'throw' ? 'THROW' : 'PASS', shoot: canShootFrom(R) ? 'SHOOT' : null };
-    if (m.ball.owner === m.user || incoming(m, m.user)) return { pass: 'PASS', shoot: 'SHOOT' };
-    return { pass: 'SWITCH', shoot: 'TACKLE' };
+    const keeper = u.pos === 'GK';
+    if (R && R.taker === u)
+      return {
+        pass: R.type === 'throw' ? 'THROW' : 'PASS',
+        shoot: R.type === 'goalkick' ? 'BIG KICK' : canShootFrom(R) ? 'SHOOT' : null,
+      };
+    if (m.ball.owner === u) return { pass: 'PASS', shoot: keeper ? 'BIG KICK' : 'SHOOT' };
+    if (incoming(m, u)) return { pass: 'PASS', shoot: keeper ? null : 'SHOOT' };
+    if (canCall(m)) return { pass: 'CALL', shoot: null };
+    return { pass: null, shoot: R ? null : keeper ? 'DIVE' : 'TACKLE' };
   },
   /** How much of the match is done, 0..1. */
   progress: (m) => Math.min(1, ((m.s.half - 1) * HALF + m.s.clock) / (2 * HALF)),
@@ -122,6 +133,8 @@ export const soccerRules = {
       }
       return;
     }
+    const holding = keeperHolding(m);
+    for (const a of m.actors) a.firm = a === holding || (S.phase === 'restart' && a === S.restart.taker);
     handleUser(m, acts, dt);
     ai(m, dt);
     moveActors(m, dt, m.bounds);
@@ -139,6 +152,9 @@ export const soccerRules = {
   },
 };
 
+/** The keeper with the ball in their hands, if there is one. */
+const keeperHolding = (m) => (m.ball.owner && m.ball.owner.pos === 'GK' ? m.ball.owner : null);
+
 // Setup / restarts
 function kickoff(m, side, first = false) {
   const { f } = m;
@@ -151,7 +167,10 @@ function kickoff(m, side, first = false) {
     a.pose = null;
     a.stun = 0;
   }
-  const taker = m.team(side).filter((a) => a.pos === 'FWD')[0] || m.team(side).find((a) => a.pos !== 'GK');
+  const taker =
+    m.team(side).find((a) => a.pos === 'FWD' && isUser(m, a)) ||
+    m.team(side).find((a) => a.pos === 'FWD') ||
+    m.team(side).find((a) => a.pos !== 'GK');
   m.ball.x = f.cx;
   m.ball.z = f.cz;
   m.ball.y = 0.15;
@@ -193,10 +212,10 @@ function setRestart(m, type, side, x, z, taker = null) {
   S.pass = null;
   S.shot = null;
   S.save = null;
+  S.build = type === 'goalkick' ? { side, until: Infinity } : null;
   const mates = m.team(side).filter((a) => (type === 'goalkick' ? a.pos === 'GK' : a.pos !== 'GK'));
   const t = taker || nearest(mates.length ? mates : m.team(side), x, z);
   S.restart = { type, side, x, z, taker: t, timer: 0 };
-  if (m.userSide === side && t && t.pos !== 'GK') m.user = t;
 }
 
 function restartTick(m, dt) {
@@ -230,11 +249,16 @@ function restartTick(m, dt) {
     stop(t);
     face(t, m.f.cx + dirOf(R.side) * 4, m.f.cz);
   }
-  const ready = dTaker < 0.3 && R.timer > 0.9;
+  // nobody takes a goal kick until the other team has backed off
+  const crowded =
+    R.type === 'goalkick' &&
+    R.timer < 5 &&
+    m.team(other(R.side)).some((o) => !isUser(m, o) && upfield(m, R.side, o.x) < backOff(m) - 1.5);
+  const ready = dTaker < 0.3 && R.timer > 0.9 && !crowded;
   if (!ready) return;
-  if (m.user === t && m.userSide === R.side) {
+  if (isUser(m, t)) {
     R.userReady = true;
-    if (R.timer > 12) restartPass(m, t, null); // don't hold it forever
+    if (R.timer > 10) restartPass(m, t, null); // don't hold it forever
     return;
   }
   if (R.timer < 1.4) return;
@@ -249,7 +273,9 @@ function restartTick(m, dt) {
 function restartPass(m, t, wantDir) {
   const S = m.s;
   const R = S.restart;
-  let target = passTarget(m, t, wantDir, (x) => x.pos !== 'GK');
+  const field = (x) => x.pos !== 'GK';
+  // corners go into the box; everything else goes to somebody open
+  let target = wantDir || R.type === 'corner' ? passTarget(m, t, wantDir, field) : safeTarget(m, t, field);
   if (R.kickoff && !wantDir) {
     const mates = m.team(t.side).filter((x) => x !== t && x.pos !== 'GK');
     target = mates.sort((a, b) => dist(a, t) - dist(b, t))[0] || target;
@@ -257,31 +283,100 @@ function restartPass(m, t, wantDir) {
   S.phase = 'live';
   m.ball.held = false;
   if (R.type === 'throw') m.ball.y = 1.4;
-  const lobbed = R.type === 'corner' || R.type === 'goalkick';
-  if (target) pass(m, t, target, { lob: lobbed, noOffside: R.type !== 'free' && !R.kickoff });
+  const high = R.type === 'corner' || (R.type === 'goalkick' && needsLob(m, t, target));
+  if (R.type === 'goalkick') buildUp(m, t.side);
+  if (target) pass(m, t, target, { high, noOffside: R.type !== 'free' && !R.kickoff });
   else launch(m, m.f.cx, m.f.cz, 8 * m.v, 1);
   S.restart = null;
 }
 
+/** How far somebody is from the goal line `side` defends. */
+const upfield = (m, side, x) => (x - (m.f.cx - (dirOf(side) * m.f.L) / 2)) * dirOf(side);
+/** How far out the other team waits while a keeper plays the ball out. */
+const backOff = (m) => m.f.L * 0.38;
+/** The keeper let the ball go: the other team stays back until a teammate has it. */
+function buildUp(m, side) {
+  m.s.build = { side, until: m.t + 2.5 };
+}
+/** Over the top when it's far or somebody is in the way, along the ground otherwise. */
+const needsLob = (m, a, t) => !!t && (dist(a, t) > 8 * m.k || !!laneBlocked(m, a, t, a.side, 0.9));
+
+/** A spot kept inside the lines, so passes don't run out of play by themselves. */
+function inside(m, p, edge = 0.8) {
+  const { f } = m;
+  p.x = clamp(p.x, f.cx - f.L / 2 + edge, f.cx + f.L / 2 - edge);
+  p.z = clamp(p.z, f.cz - f.W / 2 + edge, f.cz + f.W / 2 - edge);
+  return p;
+}
+
 // Actions
-function pass(m, a, t, { lob = false, noOffside = false } = {}) {
+function pass(m, a, t, { high = false, noOffside = false } = {}) {
   const S = m.s;
   const b = m.ball;
   const d = dist(a, t);
   const speed = clamp((d / m.k) * 1.3 + 4.5, 7, 15) * m.v;
-  const p = lead(t, (d / speed) * 0.8);
+  const time = high ? clamp(d / (8.5 * m.v), 0.6, 1.6) : (d / speed) * 0.8;
+  const p = lead(t, time);
   const err = (100 - stat(a, 'ACC')) / 100;
   p.x += (m.rng() - 0.5) * err * 1.2;
   p.z += (m.rng() - 0.5) * err * 1.2;
+  inside(m, p);
+  face(a, p.x, p.z);
   b.x = a.x + Math.sin(a.rot) * 0.4;
   b.z = a.z + Math.cos(a.rot) * 0.4;
-  launch(m, p.x, p.z, lob ? speed * 0.8 : speed, lob ? (3.6 + d / m.k / 8) * m.v : 0.4);
+  inside(m, b, 0); // (a throw-in starts right on the line, not behind it)
+  if (high) lob(m, p.x, 0.4, p.z, time);
+  else launch(m, p.x, p.z, speed, 0.4);
   b.last = a;
   a.noTouch = 0.35;
+  S.pass = {
+    side: a.side,
+    from: a,
+    to: t,
+    spot: high ? p : null, // where a high ball comes down, and when
+    land: m.t + time,
+    offside: noOffside ? new Set() : offsideSet(m, a),
+  };
+  t.ai.receive = high ? time + 0.8 : 1.4;
+  passToUser(m, t);
+}
+
+/** Runs onto a pass: to where a high ball comes down, or straight at one on the ground. */
+function meetPass(m, a) {
+  const b = m.ball;
+  const P = m.s.pass;
+  if (P && P.spot && P.to === a && m.t < P.land) {
+    go(a, P.spot.x, P.spot.z, 1.25);
+    return;
+  }
+  const t = Math.min(0.6, dist(a, b) / (8 * m.v));
+  go(a, b.x + b.vx * t, b.z + b.vz * t, 1.25);
+}
+
+/** The keeper boots it far upfield, toward the way you hold. */
+function bigKick(m, a, dir) {
+  const S = m.s;
+  const d = dirOf(a.side);
+  const p = inside(
+    m,
+    {
+      x: a.x + d * m.f.L * 0.55,
+      z: a.z * 0.5 + m.f.cz * 0.5 + (dir ? dir.z * m.f.W * 0.35 : 0),
+    },
+    2,
+  );
+  if (S.phase === 'restart') {
+    S.phase = 'live';
+    S.restart = null;
+  }
+  buildUp(m, a.side);
   face(a, p.x, p.z);
-  S.pass = { side: a.side, from: a, to: t, offside: noOffside ? new Set() : offsideSet(m, a) };
-  t.ai.receive = 1.4;
-  if (m.userSide === a.side && a === m.user && t.pos !== 'GK') controlReceiver(m, t);
+  m.ball.x = a.x + Math.sin(a.rot) * 0.4;
+  m.ball.z = a.z + Math.cos(a.rot) * 0.4;
+  lob(m, p.x, 0.4, p.z, 1.3 * m.v);
+  m.ball.last = a;
+  a.noTouch = 0.35;
+  S.pass = null;
 }
 
 /** Teammates in an offside position when the ball is played. */
@@ -354,7 +449,7 @@ function tackle(m, a, victim, aiFoulRate = 0.05) {
   let diff = Math.abs(ang - victim.rot) % (Math.PI * 2);
   if (diff > Math.PI) diff = Math.PI * 2 - diff;
   const behind = diff > (Math.PI * 2) / 3;
-  if (m.rng() < (behind ? aiFoulRate * 2.5 + 0.15 : aiFoulRate)) {
+  if (m.rng() < (behind ? aiFoulRate * 2 + 0.06 : aiFoulRate)) {
     victim.stun = 0.5;
     m.emit({
       side: victim.side,
@@ -398,36 +493,54 @@ const canShootFrom = (R) => R.type !== 'throw' && R.type !== 'goalkick' && !R.ki
 /** Is a teammate's pass on its way to this kid? */
 const incoming = (m, a) => !m.ball.owner && !!m.s.pass && m.s.pass.to === a;
 
+/** Can you ask for the ball: does a teammate have it, or are they about to restart? */
+function canCall(m) {
+  const S = m.s;
+  const u = m.user;
+  if (S.phase === 'restart') return S.restart.side === u.side && S.restart.taker !== u && !S.restart.kickoff;
+  const c = m.ball.owner;
+  return !!c && c !== u && c.side === u.side;
+}
+
 function handleUser(m, acts, dt) {
   const u = m.user;
-  if (!u || m.userSide == null) return;
+  if (!u) return;
   const S = m.s;
   const b = m.ball;
   const R = S.phase === 'restart' ? S.restart : null;
   const taking = R && R.taker === u;
-  if (S.charge && (S.charge.who !== u || !(b.owner === u || taking))) S.charge = null;
+  const keeper = u.pos === 'GK';
+  if (S.charge && !(b.owner === u || taking)) S.charge = null;
   for (const act of acts) {
-    const u = m.user; // a pass or a switch hands you somebody else mid-loop
     if (act === 'shoot-up') {
       if (S.charge) kick(m, u);
-    } else if (R) {
-      if (!taking) {
-        if (act === 'pass' || act === 'switch') switchUser(m);
-      } else if (!R.userReady) keepPress(m, act, 1.5);
+    } else if (taking) {
+      if (!R.userReady) keepPress(m, act, 1.5);
       else if (act === 'pass') {
         restartPass(m, u, aimOf(m, u)); // the 🎯 kid
         return;
-      } else if (act === 'shoot' && canShootFrom(R)) S.charge = { who: u, t: 0 };
+      } else if (act === 'shoot' && R.type === 'goalkick') {
+        bigKick(m, u, stickOf(m));
+        return;
+      } else if (act === 'shoot' && canShootFrom(R)) S.charge = { t: 0 };
     } else if (b.owner === u) {
       if (act === 'pass') {
         const t = passMate(m, u);
-        if (t) pass(m, u, t);
-      } else if (act === 'shoot') S.charge = { who: u, t: 0 };
-    } else if (incoming(m, u) && (act === 'pass' || act === 'shoot')) {
+        if (t) {
+          if (keeper) buildUp(m, u.side);
+          pass(m, u, t, { high: keeper && needsLob(m, u, t), noOffside: keeper });
+        }
+      } else if (act === 'shoot') {
+        if (keeper) bigKick(m, u, stickOf(m));
+        else S.charge = { t: 0 };
+      }
+    } else if (incoming(m, u) && (act === 'pass' || (act === 'shoot' && !keeper))) {
       keepPress(m, act, 0.6); // first-time pass or shot, the moment it arrives
-    } else if (act === 'pass' || act === 'switch') switchUser(m);
-    else if (act === 'shoot') {
+    } else if (act === 'pass') {
+      if (canCall(m)) callFor(m);
+    } else if (act === 'shoot' && !R && !canCall(m)) {
       if (u.cool > 0 || u.stun > 0) keepPress(m, act);
+      else if (keeper) dive(m, u);
       else challenge(m, u);
     }
     if ((S.phase === 'restart' ? S.restart : null) !== R) return; // kick taken, or a foul
@@ -440,19 +553,39 @@ function handleUser(m, acts, dt) {
   } else m.meter = null;
   lungeTick(m, dt);
   m.tags.clear();
-  const me = m.user;
-  if (b.owner === me || (taking && S.phase === 'restart')) {
-    const t = passMate(m, me);
+  if (b.owner === u || (taking && S.phase === 'restart')) {
+    const t = passMate(m, u);
     if (t) m.tags.set(t, '🎯');
-  }
-  if (S.phase === 'restart' && S.restart && S.restart.taker === me) return; // the taker waits at the ball
-  if (me.stun > 0 || (S.lunge && S.lunge.who === me)) return;
-  if (incoming(m, me) && assisted(m, me)) {
-    const t = Math.min(0.6, dist(me, b) / (8 * m.v));
-    go(me, b.x + b.vx * t, b.z + b.vz * t, 1.25);
+  } else if (calling(m)) m.tags.set(u, '✋');
+  if (S.phase === 'restart' && S.restart && S.restart.taker === u) return; // the taker waits at the ball
+  if (u.stun > 0 || S.lunge) return;
+  if (incoming(m, u) && assisted(m, u)) {
+    meetPass(m, u);
     return;
   }
-  steerUser(m, me, b.owner === me ? 0.92 : 1);
+  if (keeper) {
+    // leave the stick alone and you mind the goal by yourself
+    if (stickOf(m)) {
+      if (S.save) S.save.manual = true;
+      steerUser(m, u, b.owner === u ? 0.6 : 1);
+    } else if (b.owner !== u) mindGoal(m, u, dt);
+    else stop(u);
+    if (b.owner === u) {
+      u.ai.hold = (u.ai.hold || 0) + dt;
+      if (u.ai.hold > 6) bigKick(m, u, null); // six seconds, like the real rule
+    }
+    return;
+  }
+  steerUser(m, u, b.owner === u ? 0.92 : 1);
+}
+
+/** You're the keeper: throw yourself across the goal, the way you hold (or at the ball). */
+function dive(m, u) {
+  const st = stickOf(m);
+  const dz = st && Math.abs(st.z) > 0.2 ? st.z : m.ball.z - u.z;
+  m.s.lunge = { t: 0.32, dive: Math.sign(dz) || 1 };
+  if (m.s.save) m.s.save.manual = true;
+  u.cool = 0.9;
 }
 
 /** Who your pass would go to right now. */
@@ -482,7 +615,7 @@ function challenge(m, u) {
   }
   const to = c || b;
   if ((c || !b.owner) && dist(u, to) < 2.4) {
-    m.s.lunge = { who: u, t: 0.3 };
+    m.s.lunge = { t: 0.3 };
     u.cool = 0.7;
   }
   // too far away to reach anything: nothing happens, and you keep running
@@ -492,10 +625,19 @@ function lungeTick(m, dt) {
   const L = m.s.lunge;
   if (!L) return;
   const b = m.ball;
-  const u = L.who;
+  const u = m.user;
   L.t -= dt;
   const c = b.owner;
-  if (u !== m.user || (c && c.side === u.side) || m.s.phase === 'restart') {
+  if (L.dive && m.s.phase !== 'restart' && c !== u) {
+    u.vx = 0;
+    u.vz = L.dive * 6.5 * m.v;
+    if (L.t <= 0) {
+      m.s.lunge = null;
+      u.stun = 0.35; // getting back up
+    }
+    return;
+  }
+  if ((c && c.side === u.side) || m.s.phase === 'restart') {
     m.s.lunge = null;
     return;
   }
@@ -518,14 +660,17 @@ function aimFrom(m) {
   return f.cz + clamp(stick.z * 1.7, -1, 1) * 0.75 * m.size.goalHalf;
 }
 
-/** You can't dribble over the line by accident: only a sprint carries the ball out. */
+/**
+ * Nobody dribbles over the line by accident, and a keeper can't be shoved over it:
+ * only you, sprinting, can carry the ball out.
+ */
 function keepInBounds(m) {
   const a = m.ball.owner;
-  if (!a || a !== m.user || !m.userSide || a.sprint) return;
+  if (!a || (isUser(m, a) && a.sprint && a.pos !== 'GK')) return;
   const { f } = m;
   a.x = clamp(a.x, f.cx - f.L / 2 + 0.45, f.cx + f.L / 2 - 0.45);
   a.z = clamp(a.z, f.cz - f.W / 2 + 0.45, f.cz + f.W / 2 - 0.45);
-  m.ball.x = clamp(m.ball.x, f.cx - f.L / 2 + 0.05, f.cx + f.L / 2 - 0.05);
+  m.ball.x = clamp(m.ball.x, f.cx - f.L / 2 + 0.2, f.cx + f.L / 2 - 0.2);
   m.ball.z = clamp(m.ball.z, f.cz - f.W / 2 + 0.05, f.cz + f.W / 2 - 0.05);
 }
 
@@ -542,12 +687,17 @@ function ai(m, dt) {
   const owner = b.owner;
   const poss = owner ? owner.side : b.last ? b.last.side : null;
   const restart = S.phase === 'restart' ? S.restart : null;
+  if (S.build && m.t > S.build.until) S.build = null;
+  const held = keeperHolding(m);
+  // the team that has to back off while a keeper plays it out
+  const back = held ? other(held.side) : S.build ? other(S.build.side) : null;
   // Who chases a loose ball / presses the carrier, per team.
   const chaser = {};
   const cover = {};
   for (const side of ['home', 'away']) {
-    const outfield = m.team(side).filter((a) => a.pos !== 'GK' && a.stun <= 0);
-    if (restart) continue;
+    // (you decide for yourself, so a teammate always goes too)
+    const outfield = m.team(side).filter((a) => a.pos !== 'GK' && a.stun <= 0 && !isUser(m, a));
+    if (restart || side === back) continue;
     if (!owner || owner.side !== side) {
       const target = owner ? owner : b;
       const sorted = outfield.slice().sort((x, y) => dist(x, target) - dist(y, target));
@@ -556,12 +706,12 @@ function ai(m, dt) {
     }
   }
   for (const a of m.actors) {
-    if (a === m.user && m.userSide) continue;
+    if (isUser(m, a)) continue;
     if (restart && a === restart.taker) continue;
     a.ai.receive = Math.max(0, (a.ai.receive || 0) - dt);
     const d = dirOf(a.side);
     if (a.pos === 'GK') {
-      keeper(m, a, dt);
+      mindGoal(m, a, dt);
       continue;
     }
     if (owner === a) {
@@ -570,8 +720,7 @@ function ai(m, dt) {
     }
     if (a.ai.receive > 0 && !owner) {
       // run onto the pass
-      const t = Math.min(0.6, dist(a, b) / (8 * m.v));
-      go(a, b.x + b.vx * t, b.z + b.vz * t, 1.25);
+      meetPass(m, a);
       continue;
     }
     if (chaser[a.side] === a) {
@@ -594,8 +743,23 @@ function ai(m, dt) {
     // shape: home spot slid with the ball, pushed up when attacking
     const attacking = poss === a.side;
     let x = f.cx + a.home.x * d + (b.x - f.cx) * 0.5 + (attacking ? 2.4 : -1.2) * m.k * d;
-    const z = f.cz + a.home.z * 0.85 + (b.z - f.cz) * 0.28;
-    if (restart && restart.side !== a.side && Math.hypot(x - b.x, z - b.z) < 2.2) x -= d * 2.2;
+    let z = f.cz + a.home.z * 0.85 + (b.z - f.cz) * 0.28;
+    if (restart && restart.type === 'corner' && restart.side === a.side && a.pos !== 'DEF') {
+      // attackers wait for a corner in front of the goal
+      const i = m
+        .team(a.side)
+        .filter((q) => q.pos === 'MID' || q.pos === 'FWD')
+        .indexOf(a);
+      const [ix, iz] = [
+        [4.6, 1.6],
+        [5.2, -1.8],
+        [2.6, -0.9],
+        [3, 1.1],
+      ][i % 4];
+      x = f.cx + d * (f.L / 2 - ix * m.k);
+      z = f.cz + iz * m.k;
+    }
+    if (restart && restart.side !== a.side && Math.hypot(x - b.x, z - b.z) < 3) x -= d * 3;
     if (restart && restart.kickoff) x = f.cx + Math.min(-0.8, a.home.x) * d;
     // smart forwards stay onside (most of the time)
     if (attacking && a.pos === 'FWD' && stat(a, 'IQ') > 35) {
@@ -608,6 +772,15 @@ function ai(m, dt) {
     }
     a.ai.lazy = (a.ai.lazy || 0) - dt;
     if (a.ai.lazy < -6 && m.rng() < 0.002) a.ai.lazy = 2; // drifts offside now and then
+    if (a.side === back) {
+      // let their keeper play it out: drop to a line well away from the goal
+      const their = f.cx + (d * f.L) / 2;
+      if ((their - x) * d < backOff(m)) x = their - d * backOff(m);
+      if (Math.abs(a.x - x) > 1.5) {
+        go(a, x, clamp(z, f.cz - f.W / 2 + 0.5, f.cz + f.W / 2 - 0.5), 1.2);
+        continue;
+      }
+    }
     x = clamp(x, f.cx - f.L / 2 + 0.5, f.cx + f.L / 2 - 0.5);
     go(a, x, clamp(z, f.cz - f.W / 2 + 0.5, f.cz + f.W / 2 - 0.5), attacking ? 0.9 : 0.85);
   }
@@ -619,6 +792,14 @@ function carrierAI(m, a, dt) {
   const goalX = f.cx + (d * f.L) / 2;
   const toGoal = Math.hypot(goalX - a.x, f.cz - a.z);
   const pressure = nearestOpp(m, a);
+  if (calling(m) && a.side === m.userSide && dist(a, m.user) > 1.5 && !offsideSet(m, a).has(m.user)) {
+    // you called for it: along the ground if there's a lane, over the top after a moment
+    const blocked = laneBlocked(m, a, m.user, a.side, 0.7);
+    if (!blocked || m.call - m.t < 1.8) {
+      pass(m, a, m.user, { high: !!blocked });
+      return;
+    }
+  }
   a.ai.t = (a.ai.t || 0) - dt;
   if (a.ai.t <= 0) {
     a.ai.t = 0.3 + m.rng() * 0.3;
@@ -629,7 +810,8 @@ function carrierAI(m, a, dt) {
     }
     const passChance = pressure < 1.4 ? 0.45 + stat(a, 'IQ') / 250 : 0.08;
     if (m.rng() < passChance) {
-      const t = passTarget(m, a, null, (x) => x.pos !== 'GK');
+      const off = m.user && a.side === m.userSide ? offsideSet(m, a) : null;
+      const t = passTarget(m, a, null, (x) => x.pos !== 'GK' && !(isUser(m, x) && off.has(x)));
       if (t && !laneBlocked(m, a, t, a.side, 0.55) && openness(m, t) > 1.2) {
         pass(m, a, t);
         return;
@@ -652,22 +834,27 @@ function openness(m, a) {
   return nearestOpp(m, a);
 }
 
-function keeper(m, a, dt) {
+function mindGoal(m, a, dt) {
   const { f } = m;
   const S = m.s;
   const b = m.ball;
   const d = dirOf(a.side);
   const lineX = f.cx - (d * f.L) / 2;
   if (b.owner === a) {
+    // face the field with the ball safely in front, and wait for somebody to be free
     a.ai.hold = (a.ai.hold || 0) + dt;
     stop(a);
+    a.vx = a.vz = 0;
+    a.rot = (d * Math.PI) / 2;
     b.held = false;
-    if (a.ai.hold > 1.1) {
-      a.ai.hold = 0;
-      const t = passTarget(m, a, null, (x) => x.pos !== 'GK');
-      if (t) pass(m, a, t, { lob: dist(a, t) > 7 * m.k, noOffside: true });
-      else launch(m, f.cx, f.cz, 12 * m.v, 4 * m.v);
-    }
+    if (a.ai.hold < 1.1) return;
+    const t = safeTarget(m, a, (x) => x.pos !== 'GK');
+    const free = t && nearestOpp(m, t) > 3 && (needsLob(m, a, t) || nearestOpp(m, a) > 1.5);
+    if (!free && a.ai.hold < 3.5) return;
+    a.ai.hold = 0;
+    buildUp(m, a.side);
+    if (t) pass(m, a, t, { high: needsLob(m, a, t), noOffside: true });
+    else bigKick(m, a, null);
     return;
   }
   if (S.save && S.save.gk === a) {
@@ -698,7 +885,10 @@ function keeperSave(m) {
     const passed = (b.x - gk.x) * -dirOf(gk.side) >= -0.1;
     if (passed) {
       S.save = null;
-      if (sv.ok && b.y < m.size.bar + 0.3) {
+      // steering yourself, it's all about getting there
+      const gap = Math.abs(b.z - gk.z);
+      const ok = sv.manual ? gap < (S.lunge?.dive ? 1.5 : 0.95) : sv.ok;
+      if (ok && b.y < m.size.bar + 0.3) {
         const shooter = S.shot ? S.shot.shooter : b.last;
         m.emit({
           side: shooter ? shooter.side : other(gk.side),
@@ -714,9 +904,17 @@ function keeperSave(m) {
           b.y = 0.9;
           gk.ai.hold = 0;
         } else {
-          b.vx = -b.vx * 0.3;
-          b.vz = (m.rng() - 0.5) * 7;
-          b.vy = 2.5;
+          if (m.rng() < 0.45) {
+            // tipped over the bar for a corner
+            b.vx *= 0.4;
+            b.vz = (b.z >= gk.z ? 1 : -1) * 3;
+            b.y = m.size.bar + 0.3;
+            b.vy = 2.5;
+          } else {
+            b.vx = -b.vx * 0.3;
+            b.vz = (m.rng() - 0.5) * 7;
+            b.vy = 2.5;
+          }
           b.last = gk;
           gk.noTouch = 0.4;
         }
@@ -762,6 +960,8 @@ function pickups(m) {
   let bd = Infinity;
   for (const a of m.actors) {
     if (a.noTouch > 0 || a.stun > 0) continue;
+    // teammates leave a pass to the kid it's meant for
+    if (S.pass && S.pass.side === a.side && S.pass.to !== a && m.t < S.pass.land + 0.3) continue;
     const d = dirOf(a.side);
     const lineX = f.cx - (d * f.L) / 2;
     const hands = a.pos === 'GK' && Math.abs(b.x - lineX) < 3.5 * m.k && Math.abs(b.z - f.cz) < 3.5 * m.k;
@@ -800,13 +1000,11 @@ function pickups(m) {
     S.lastPass = { actor: S.pass.from, side: a.side, t: m.t };
   else if (!S.lastPass || S.lastPass.side !== a.side) S.lastPass = null;
   S.pass = null;
+  S.build = null;
   if (S.shot && S.shot.side !== a.side) S.shot = null;
   give(m, a);
   a.ai.receive = 0;
   if (a.pos === 'GK') a.ai.hold = 0;
-  if (m.userSide === a.side && a.pos !== 'GK') m.user = a;
-  else if (m.userSide && m.userSide !== a.side && S.had !== a.side) defendWith(m, a);
-  S.had = a.side;
 }
 
 /** Goals, and the ball (or the kid with it) leaving the field. */
@@ -901,6 +1099,7 @@ function hintFor(m) {
   const S = m.s;
   const u = m.user;
   if (!u) return '';
+  const keeper = u.pos === 'GK';
   if (S.phase === 'restart' && S.restart && S.restart.taker === u) {
     const type = S.restart.type;
     const name = {
@@ -910,11 +1109,21 @@ function hintFor(m) {
       free: 'Free kick',
       kickoff: 'Kickoff',
     }[type];
+    if (type === 'goalkick') return 'Goal kick: aim with {move}, {pass} to a teammate or {shoot} it far';
     return `${name}: aim with {move}, {pass} to ${type === 'throw' ? 'throw' : 'pass'}${canShootFrom(S.restart) ? ', hold {shoot} to shoot' : ''}`;
   }
   if (S.charge) return 'Let go to shoot. Up / down picks the corner';
   if (m.ball.owner === u)
-    return '{pass} pass to 🎯 · hold {shoot} for power, let go to shoot · {sprint} sprint';
-  if (incoming(m, u)) return 'Here it comes! Press {shoot} or {pass} now to play it first time';
-  return '{shoot} tackle · {pass} switch player · {sprint} sprint';
+    return keeper
+      ? '{pass} pass to 🎯 · {shoot} kick it far'
+      : 'Hold {shoot} for power, let go to shoot · {pass} pass to 🎯 · {sprint} sprint';
+  if (incoming(m, u)) return 'Here it comes! {pass} or {shoot} right away, or run with it';
+  if (canCall(m)) {
+    if (S.phase === 'live' && m.ball.owner.pos !== 'GK' && offsideSet(m, m.ball.owner).has(u))
+      return "You're offside! Run back until a defender is closer to their goal than you";
+    return 'Get open and press {pass} to call for the ball · {sprint} sprint';
+  }
+  if (S.phase === 'restart') return S.restart.side === u.side ? '' : 'Get back and cover somebody!';
+  if (keeper) return 'You mind the goal by yourself. Move to take over · {shoot} dive';
+  return '{shoot} tackle when you get close · {sprint} sprint';
 }

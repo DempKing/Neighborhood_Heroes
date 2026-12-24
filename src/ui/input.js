@@ -10,8 +10,8 @@
 // right stick turns the camera (or scrolls menus), A = talk / interact /
 // confirm, B = back, X = Space (clutch moments), Y = map, Start = phone,
 // LB/RB = turn camera (throw papers, switch phone tabs), RT = run.
-// In a match: A passes, X or B shoots / tackles (hold and let go works), Y / LB / RB
-// switch player, Start pauses.
+// In a match: A passes, X or B shoots / tackles (hold and let go works), A also
+// calls for the ball, Start pauses.
 // Every menu works with the d-pad: it moves a highlight between on-screen
 // buttons and A presses the highlighted one.
 import { $, h } from './dom.js';
@@ -391,7 +391,6 @@ function setupPad(engine, getGame) {
         holdKey(0, 'KeyE');
         holdKey(1, 'KeyK');
         holdKey(2, 'Space');
-        for (const i of [3, 4, 5]) if (edge(i)) tap('KeyQ');
         if (edge(8) || edge(9)) tap('Escape');
         prev = now;
         return;

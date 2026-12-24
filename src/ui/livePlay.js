@@ -1,7 +1,8 @@
-// Game day, played for real: the person controls a kid on the field (move,
-// sprint, pass, shoot, tackle...) while the rules in src/game/play/ run both
-// teams. This file connects that to the screen: sprites, ball, camera, HUD,
+// Game day, played for real: the person controls their own character (move,
+// sprint, pass, shoot, tackle...) while the rules in src/game/play/ run everybody
+// else on both teams. This file connects that to the screen: sprites, ball, camera, HUD,
 // keyboard / touch / controller input, the pause menu and "sim the rest".
+import { POSITIONS } from '../data/world.js';
 import { simGame } from '../game/league.js';
 import { RULES, createLive, resultOf, step } from '../game/play/index.js';
 import { crowdCheer, sfx } from './audio.js';
@@ -12,6 +13,7 @@ import { createEdgeArrows } from './playEdges.js';
 import { fillKeys, howToPlay, seenHowTo } from './playHelp.js';
 
 const STEP = 1 / 60;
+const FAST = 4; // how much quicker the game runs while you hold SPEED UP
 /** Only touches the page when the text really changed (this runs every frame). */
 const setText = (el, text) => {
   if (el.textContent !== String(text)) el.textContent = text;
@@ -162,7 +164,6 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     KeyK: 'shoot',
     KeyE: 'pass',
     KeyJ: 'pass',
-    KeyQ: 'switch',
   };
   const onKey = (ev) => {
     if (ev.target && /input|textarea|select/i.test(ev.target.tagName)) return;
@@ -267,6 +268,16 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
     if (m.user) e.moveMarker = { ...drawAt(m.user, k), t: m.t };
     else e.moveMarker = null;
   };
+  const spotName = (a) => a.slot || POSITIONS[sport][a.pos]?.name || a.pos;
+  /** In baseball the picture stays with the ball, unless this play is yours. */
+  const inPlay = () =>
+    sport !== 'baseball' ||
+    (m.s.phase === 'inplay' &&
+      (m.s.play.fielder === m.user ||
+        m.s.runState.has(m.user) ||
+        (m.userSide === m.s.def && Math.hypot(m.input.mx, m.input.mz) > 0.3)));
+  /** On the bench, or a teammate's turn at bat. */
+  const waiting = () => !m.user || !!rules.waiting?.(m);
   const updater = (dt) => {
     if (done) return;
     if (!paused && !modalOpen()) {
@@ -274,12 +285,14 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
       acc = Math.min(acc + dt, STEP * 5);
       while (acc >= STEP && !m.over) {
         remember();
-        step(m, STEP);
+        // nothing for you to do right now? holding the button gets there faster
+        const n = m.input.shoot && waiting() ? FAST : 1;
+        for (let i = 0; i < n && !m.over; i++) step(m, STEP);
         acc -= STEP;
       }
     }
     syncSprites();
-    followPlay(dt, m.ball, m.user, ['pitch', 'between'].includes(m.s.phase));
+    followPlay(dt, m.ball, inPlay() ? m.user : null, ['pitch', 'between'].includes(m.s.phase));
     // HUD
     setText(homeScore, m.score[0]);
     setText(awayScore, m.score[1]);
@@ -290,10 +303,11 @@ export function playLive(game, { g, week, sport, sides, playerSide, ball, sbName
       lastScore = sc;
       if (game.desc.setScore) game.desc.setScore(m.score[0], m.score[1], m.clock, sbNames);
     }
-    const labels = rules.labels(m);
-    setText(hintEl, fillKeys(m.hint, inputMode(), labels));
+    const labels = m.user ? rules.labels(m) : { pass: null, shoot: 'SPEED UP' };
+    const hint = m.user ? m.hint : 'Hold {shoot} to speed up';
+    setText(hintEl, fillKeys(hint, inputMode(), labels));
     if (m.t - lineAt > 5) setText(lineEl, ''); // old news
-    setText(who, m.user ? `You: ${m.user.name}` : '');
+    setText(who, m.user ? `You: ${m.user.name} (${spotName(m.user)})` : "You're on the bench today");
     staminaFill.style.width = `${Math.round((m.user ? m.user.stamina : 1) * 100)}%`;
     setText(passLbl, labels.pass || '');
     setText(shootLbl, labels.shoot || '');
