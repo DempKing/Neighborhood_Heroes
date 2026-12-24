@@ -32,28 +32,29 @@ const MOVES = {
   soccer: [
     ['Pass', '{pass}. It goes to the 🎯 kid: aim with the stick'],
     ['Shoot', 'Hold {shoot} for power, let go to shoot. Up / down picks the corner'],
+    ['Get the ball', 'Run into space and press {pass} to call for it'],
     ['Tackle', '{shoot} close to the ball'],
-    ['Switch player', '{pass} when the other team has the ball'],
+    ['In goal', 'You mind the goal by yourself until you move. {shoot} to dive'],
   ],
   basketball: [
     ['Pass', '{pass}. It goes to the 🎯 kid: aim with the stick'],
     ['Shoot', 'Hold {shoot}, let go in the green'],
     ['Steal', '{shoot} right next to the dribbler'],
     ['Block / rebound', '{shoot} to jump'],
-    ['Switch player', '{pass} when the other team has the ball'],
+    ['Get the ball', 'Get open and press {pass} to call for it'],
   ],
   football: [
-    ['Snap the ball', '{shoot}'],
+    ['Quarterback', '{shoot} to snap, then again to hand off'],
     ['Throw', null],
-    ['Hand off', '{shoot} right after the snap'],
+    ['Receiver', 'You run your route until you steer. Press {pass} to call for the ball'],
     ['Juke', '{shoot} while you run'],
-    ['Pull a flag', '{shoot} close to the runner'],
-    ['Switch player', '{pass} on defense'],
+    ['Defense', 'Stay with the 👀 kid. {shoot} close to the runner pulls the flag'],
   ],
   baseball: [
     ['Swing', '{shoot} when the bar hits the green. Hold up = fly ball, down = grounder'],
-    ['Run the bases', '{pass} go for one more, {shoot} hold them back'],
-    ['Pitch', 'Aim with up / down. Hold {shoot}, let go in the green'],
+    ['Run the bases', '{pass} go for one more, {shoot} hold up'],
+    ['Waiting to bat', 'Hold {shoot} to speed up'],
+    ['Pitcher', 'Aim with up / down. Hold {shoot}, let go in the green'],
     ['Field', 'Run to the ball. Hold toward a base and press {shoot} to throw there'],
   ],
 };
@@ -70,7 +71,7 @@ const SPRINT = {
 // On touch the buttons change name with the situation, so say which color to press.
 const TOUCH_BUTTONS = { pass: 'the blue button', shoot: 'the red button' };
 
-/** The controls for a sport, written for the device in use. */
+/** The controls for a sport, written for the device in use. You only ever play your own character. */
 export function howToPlay(sport, mode) {
   const names = { ...KEYS[mode], ...(mode === 'touch' ? TOUCH_BUTTONS : {}) };
   const fill = (t) => {
@@ -82,6 +83,7 @@ export function howToPlay(sport, mode) {
     ...(sport === 'baseball' ? [] : [['Sprint', SPRINT[mode]]]),
     ...MOVES[sport].map(([what, how]) => [what, how ? fill(how) : THROW[mode]]),
   ];
+  rows.unshift(['You', 'You play your own character. Your teammates play by themselves']);
   return h(
     'div',
     { class: 'play-howto' },

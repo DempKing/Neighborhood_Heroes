@@ -39,7 +39,8 @@ export function createLive(opts) {
     bonus: { home: opts.sides.home.bonus || 0, away: opts.sides.away.bonus || 0 },
     userSide: opts.userSide || null,
     playerSide: opts.playerSide || null,
-    user: null,
+    user: null, // the person's own character (never anybody else), or null when it isn't playing
+    call: 0, // you're calling for the ball until this time (see callFor)
     // stick, sprint, and whether the shoot / pass buttons are held down right now
     input: { mx: 0, mz: 0, sprint: false, shoot: false, pass: false },
     actions: [], // button presses since the last step: 'shoot', 'pass', 'switch', 'throw:2', and 'shoot-up' on release
@@ -114,46 +115,23 @@ export function createLive(opts) {
     m.banner = { text, ttl };
   };
   m.rules = opts.rules;
+  // You play your own character for the whole match; teammates think for themselves.
+  // Not in the lineup today? Then both teams play by themselves and you watch.
+  if (m.userSide) m.user = m.team(m.userSide).find((a) => a.isPlayer) || null;
+  if (!m.user) m.userSide = null;
   m.rules.init(m);
-  if (m.userSide && !m.user) pickUser(m);
   return m;
 }
 
-/** The kid the person controls: their own character when it's on the field. */
-export function pickUser(m, filter = m.rules.userFilter || (() => true)) {
-  if (!m.userSide) return null;
-  const mates = m.team(m.userSide).filter(filter);
-  m.user = mates.find((a) => a.isPlayer) || mates.sort((a, b) => b.rating - a.rating)[0] || null;
-  return m.user;
-}
+/** Is this the kid the person is steering? */
+export const isUser = (m, a) => !!a && a === m.user;
 
-/**
- * Hands control to the teammate nearest the ball (or a spot). Pressing again right
- * away moves on to the next nearest instead of bouncing between the same two kids.
- */
-export function switchUser(m, filter = m.rules.userFilter || (() => true), spot = m.ball) {
-  if (!m.userSide) return;
-  if (!m.switched || m.t - m.switched.t > 1.5) m.switched = { seen: new Set() };
-  m.switched.t = m.t;
-  m.switched.seen.add(m.user);
-  const mates = m.team(m.userSide).filter((a) => a !== m.user && filter(a));
-  const best = nearest(
-    mates.filter((a) => !m.switched.seen.has(a)),
-    spot.x,
-    spot.z,
-  );
-  if (best) m.user = best;
-  else {
-    m.switched = null; // been through everybody: start over
-    m.user = nearest(mates, spot.x, spot.z) || m.user;
-  }
+/** You want the ball: a teammate who has it looks for you first for a moment. */
+export function callFor(m, seconds = 2.5) {
+  m.call = m.t + seconds;
 }
-
-/** The other team just got the ball: if your kid is far from it, you get the closest defender. */
-export function defendWith(m, spot, far = 5, filter = m.rules.userFilter || (() => true)) {
-  if (!m.userSide || !m.user || dist(m.user, spot) <= far) return;
-  m.user = nearest(m.team(m.userSide).filter(filter), spot.x, spot.z) || m.user;
-}
+/** Is the person calling for the ball right now? */
+export const calling = (m) => !!m.user && m.t < m.call;
 
 /** Remembers a button pressed a moment too early (mid-stumble, ball on its way) and tries it again. */
 export function keepPress(m, act, ttl = 0.3) {
@@ -170,15 +148,16 @@ export function stickOf(m) {
 export const aimOf = (m, a) => stickOf(m) || { x: Math.sin(a.rot), z: Math.cos(a.rot) };
 
 /**
- * You just passed: you are the receiver now. They run onto the ball by themselves
- * until you let go of the stick you aimed with, or push it somewhere new.
+ * A teammate just passed to you. You run onto the ball by yourself until you push
+ * the stick somewhere new.
  */
-export function controlReceiver(m, t) {
-  m.user = t;
+export function passToUser(m, t) {
+  if (!isUser(m, t)) return;
   m.assist = { who: t, stick: stickOf(m) };
+  m.call = 0;
 }
 
-/** Is the receiver still running onto the pass by themselves? */
+/** Are you still running onto the pass by yourself? */
 export function assisted(m, a) {
   const as = m.assist;
   if (!as || as.who !== a) return false;
@@ -301,10 +280,13 @@ export function moveActors(m, dt, bounds) {
       const d = Math.hypot(dx, dz);
       if (d > 0 && d < 0.5) {
         const push = (0.5 - d) / 2;
-        a.x -= (dx / d) * push;
-        a.z -= (dz / d) * push;
-        b.x += (dx / d) * push;
-        b.z += (dz / d) * push;
+        // somebody planted (a keeper with the ball, a kid taking a throw-in) can't be shoved
+        const wa = a.firm ? 0 : b.firm ? 2 : 1;
+        const wb = b.firm ? 0 : a.firm ? 2 : 1;
+        a.x -= (dx / d) * push * wa;
+        a.z -= (dz / d) * push * wa;
+        b.x += (dx / d) * push * wb;
+        b.z += (dz / d) * push * wb;
       }
     }
 }
@@ -404,7 +386,34 @@ export function passTarget(m, a, wantDir = null, filter = () => true) {
     if (wantDir) {
       const cos = (dx * wantDir.x + dz * wantDir.z) / dd;
       s = cos * 3 - dd / (12 * m.k);
-    } else s = Math.min(4, openness(m, t)) + ((dx * d) / dd) * 0.8 - dd / (10 * m.k);
+    } else {
+      s = Math.min(4, openness(m, t)) + ((dx * d) / dd) * 0.8 - dd / (10 * m.k);
+      if (isUser(m, t)) s += calling(m) ? 4 : 0.6; // teammates look for you
+    }
+    if (s > bs) {
+      bs = s;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/**
+ * The teammate it's safest to give the ball to: nobody near them and nobody in the
+ * way. Used by keepers and restarts, where losing the ball means a goal.
+ */
+export function safeTarget(m, a, filter = () => true) {
+  let best = null;
+  let bs = -Infinity;
+  for (const t of m.team(a.side)) {
+    if (t === a || !filter(t)) continue;
+    const d = dist(a, t);
+    if (d < 1.5) continue;
+    const s =
+      Math.min(6, openness(m, t)) -
+      (laneBlocked(m, a, t, a.side, 1.1) ? 3 : 0) -
+      Math.max(0, d / m.k - 9) * 0.5 +
+      (isUser(m, t) ? (calling(m) ? 3 : 0.5) : 0);
     if (s > bs) {
       bs = s;
       best = t;

@@ -90,15 +90,7 @@ test('live play: every sport finishes a full AI game with a sane result', () => 
 test('live play: a person mashing buttons on either side never breaks a game', () => {
   for (const sport of SPORT_IDS) {
     for (const side of ['home', 'away']) {
-      const m = createLive({
-        sport,
-        f: fieldFor(sport),
-        sides: sidesFor(sport),
-        playerSide: side,
-        userSide: side,
-        seed: 7,
-        rules: RULES[sport],
-      });
+      const m = userMatch(sport, side, fieldFor(sport), 7);
       assert.ok(m.user, `${sport}: someone to control`);
       let t = 0;
       let k = 0;
@@ -139,11 +131,22 @@ test('live play: your own kid starts as the one you control', () => {
 
 // Controls: what a button press does, on both sides of a turned diamond too.
 const DT = 1 / 60;
-function userMatch(sport, side = 'home', f = fieldFor(sport), seed = 5) {
+const START = { soccer: 'FWD', basketball: 'SF', football: 'QB', baseball: 'P' };
+/** A match with your character at `pos` (by default where the ball comes to them most). */
+function userMatch(sport, side = 'home', f = fieldFor(sport), seed = 5, pos = START[sport]) {
+  const sides = sidesFor(sport);
+  const { lineup } = sides.home;
+  const me = lineup.findIndex((a) => a.isPlayer);
+  const to = lineup.findIndex((a) => a.pos === pos);
+  if (lineup[me].pos !== pos) {
+    [lineup[me].pos, lineup[to].pos] = [pos, lineup[me].pos];
+    [lineup[me], lineup[to]] = [lineup[to], lineup[me]];
+  }
+  if (side === 'away') [sides.home, sides.away] = [sides.away, sides.home];
   return createLive({
     sport,
     f,
-    sides: sidesFor(sport),
+    sides,
     playerSide: side,
     userSide: side,
     seed,
@@ -164,8 +167,8 @@ function withBall(sport) {
   const m = userMatch(sport);
   m.s.phase = 'live';
   m.s.restart = null;
-  const u = m.team('home').find((a) => a.pos !== 'GK' && a.pos !== 'C');
-  m.user = m.ball.owner = m.ball.last = u;
+  const u = m.user;
+  m.ball.owner = m.ball.last = u;
   Object.assign(u, { x: m.f.cx + 2, z: m.f.cz, rot: Math.PI / 2 });
   for (const a of m.team('away'))
     if (a.pos !== 'GK') Object.assign(a, { x: m.f.cx - m.f.L / 2 + 1, stun: 99 });
@@ -192,20 +195,148 @@ test('controls: the kid you steer gets going and turns around quickly', () => {
   }
 });
 
-test('controls: passing hands you the receiver, who runs onto the ball by themselves', () => {
+test('controls: you are your own character from start to finish, in every sport and spot', () => {
+  const spots = {
+    soccer: ['GK', 'DEF', 'FWD'],
+    basketball: ['PG', 'C'],
+    football: ['QB', 'RB', 'WR', 'DB', 'LB'],
+    baseball: ['P', 'C', 'OF'],
+  };
+  for (const sport of SPORT_IDS)
+    for (const pos of spots[sport]) {
+      const m = userMatch(sport, 'home', undefined, 7, pos);
+      assert.ok(m.user.isPlayer && m.user.pos === pos, `${sport} ${pos}`);
+      const me = m.user;
+      let i = 0;
+      runUntil(
+        m,
+        () => {
+          assert.equal(m.user, me, `${sport} ${pos}: control never moves to somebody else`);
+          return false;
+        },
+        120,
+        () => {
+          i++;
+          m.input.mx = Math.sin(i / 90);
+          m.input.mz = Math.cos(i / 70);
+          if (i % 25 === 0) m.actions.push(i % 50 ? 'pass' : 'shoot');
+        },
+      );
+    }
+});
+
+test('controls: with your character on the bench, both teams play by themselves', () => {
+  const sides = sidesFor('soccer');
+  for (const a of sides.home.lineup) a.isPlayer = false;
+  const m = createLive({
+    sport: 'soccer',
+    f: fieldFor('soccer'),
+    sides,
+    playerSide: 'home',
+    userSide: 'home',
+    seed: 2,
+    rules: RULES.soccer,
+  });
+  assert.equal(m.user, null);
+  assert.equal(runHeadless(m, 1600).events.at(-1).type, 'end');
+});
+
+test('controls: you pass to the kid you aim at, and call for the ball to get it back', () => {
   for (const sport of ['soccer', 'basketball']) {
     const m = withBall(sport);
-    const from = m.user;
     m.input.mx = -1;
     m.actions.push('pass');
     step(m, DT);
-    assert.notEqual(m.user, from, `${sport}: control moved with the pass`);
-    const to = m.user;
+    m.input.mx = 0;
+    // (somebody back in front of their goal, so you're onside)
+    if (sport === 'soccer')
+      for (const a of m.team('away').slice(-2)) Object.assign(a, { x: m.f.cx + 15, z: 9 });
+    const to = m.s.pass.to;
+    assert.ok(!to.isPlayer);
     assert.ok(
       runUntil(m, () => m.ball.owner === to, 4),
       `${sport}: they got it`,
     );
+    assert.equal(RULES[sport].labels(m).pass, 'CALL');
+    m.actions.push('pass');
+    assert.ok(
+      runUntil(m, () => m.s.pass?.to === m.user, 3),
+      `${sport}: they pass it to you when you call`,
+    );
+    assert.ok(
+      runUntil(m, () => m.ball.owner === m.user, 4),
+      `${sport}: you run onto it by yourself`,
+    );
   }
+});
+
+test('soccer: keepers keep hold of the ball, and goal kicks reach a teammate', () => {
+  let kicks = 0;
+  let kept = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const m = createLive({
+      sport: 'soccer',
+      f: fieldFor('soccer'),
+      sides: sidesFor('soccer'),
+      seed,
+      rules: RULES.soccer,
+    });
+    let kick = null;
+    while (!m.over && m.t < 400) {
+      const holder = m.ball.owner;
+      const R = m.s.restart;
+      step(m, DT);
+      if (holder?.pos === 'GK') assert.notEqual(m.s.restart?.type, 'corner', 'keeper went over the line');
+      if (R?.type === 'goalkick' && !m.s.restart) kick = R.side;
+      if (kick && (m.ball.owner || m.s.phase !== 'live')) {
+        kicks++;
+        if (m.ball.owner?.side === kick) kept++;
+        kick = null;
+      }
+    }
+  }
+  assert.ok(kicks > 10, `${kicks} goal kicks`);
+  assert.ok(kept / kicks > 0.85, `kept ${kept} of ${kicks}`);
+});
+
+test('soccer: nobody can shove a keeper who has the ball', () => {
+  const m = userMatch('soccer');
+  const gk = m.team('home').find((a) => a.pos === 'GK');
+  m.s.phase = 'live';
+  m.s.restart = null;
+  Object.assign(gk, { x: m.f.cx - m.f.L / 2 + 0.6, z: m.f.cz });
+  m.ball.owner = m.ball.last = gk;
+  const at = { x: gk.x, z: gk.z };
+  for (const a of m.team('away')) Object.assign(a, { x: gk.x + 0.3, z: gk.z + 0.1 });
+  for (let i = 0; i < 50; i++) step(m, DT);
+  assert.equal(m.ball.owner, gk);
+  assert.ok(Math.hypot(gk.x - at.x, gk.z - at.z) < 0.05);
+});
+
+test('basketball: throw-ins reach a teammate', () => {
+  let n = 0;
+  let kept = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const m = createLive({
+      sport: 'basketball',
+      f: fieldFor('basketball'),
+      sides: sidesFor('basketball'),
+      seed,
+      rules: RULES.basketball,
+    });
+    let side = null;
+    while (!m.over && m.t < 400) {
+      const I = m.s.inbound;
+      step(m, DT);
+      if (I && !m.s.inbound) side = I.side;
+      if (side && (m.ball.owner || m.s.phase !== 'live')) {
+        n++;
+        if (m.ball.owner?.side === side && m.s.phase === 'live') kept++;
+        side = null;
+      }
+    }
+  }
+  assert.ok(kept / n > 0.9, `kept ${kept} of ${n}`);
 });
 
 test('controls: soccer shots charge while held and go when you let go', () => {
@@ -248,8 +379,9 @@ test('controls: a button pressed a moment too early still counts', () => {
     'kicked off',
   );
   const b = withBall('basketball');
-  b.actions.push('pass');
-  step(b, DT);
+  b.ball.owner = b.team('home').find((a) => a !== b.user);
+  b.actions.push('pass'); // call for it
+  runUntil(b, () => b.s.pass?.to === b.user, 3);
   press(b, 'shoot'); // ball still in the air
   assert.ok(
     runUntil(b, () => b.user.ai.shot, 1.5),
@@ -269,7 +401,7 @@ test('controls: the football numbers throw to that receiver, and the snap waits 
   m.actions.push(`throw:${t.n}`);
   step(m, DT);
   assert.equal(m.s.play.pass.to, t.a);
-  assert.equal(m.user, t.a);
+  assert.ok(m.user.isPlayer, 'you are still the quarterback');
 });
 
 test('controls: baseball fielders can be steered and throw to the base you hold toward', () => {
@@ -281,7 +413,7 @@ test('controls: baseball fielders can be steered and throw to the base you hold 
   for (const f of [fieldFor('baseball'), flip(fieldFor('baseball'))]) {
     let steered = false;
     const thrown = new Set();
-    for (let seed = 1; seed < 40 && thrown.size < 3; seed++) {
+    for (let seed = 1; seed < 150 && thrown.size < 3; seed++) {
       const m = userMatch('baseball', 'home', f, seed);
       const want = 1 + (seed % 3);
       const mid = { x: (f.home.x + f.bases[1].x) / 2, z: (f.home.z + f.bases[1].z) / 2 };
@@ -298,13 +430,12 @@ test('controls: baseball fielders can be steered and throw to the base you hold 
           if (S.phase === 'pitch' && S.pitch.state === 'ready') m.actions.push('shoot');
           else if (S.phase === 'pitch' && S.pitch.state === 'windup' && S.pitch.meter > 0.75)
             m.actions.push('shoot');
-          else if (S.phase === 'inplay' && m.ball.owner && S.play.holder === m.ball.owner) {
+          else if (S.phase === 'inplay' && m.ball.owner === m.user && S.play.holder === m.user) {
             m.input.mx = base.x - mid.x;
             m.input.mz = base.z - mid.z;
             m.actions.push('shoot');
             asked = true;
           } else if (S.phase === 'inplay' && !m.ball.owner && !S.play.throwing) {
-            assert.equal(m.user, S.play.fielder);
             steered = true;
           }
         },

@@ -35,8 +35,9 @@ window.__bl = {
   /** Open a conversation with a kid by id (needs a game in progress). */
   talk: (id) => openTalk(window.__game, id),
   /** Play a match of any sport right now (needs a game in progress). `home` puts it on your own field. */
-  match(sport, home = false) {
+  match(sport, home = false, slot = null) {
     const s = game.state;
+    if (slot != null) s.team.lineupLocks = { [slot]: 'PLAYER' }; // your lineup spot
     s.team.sport = sport;
     if (s.team.roster.length < 9) s.team.roster = ['PLAYER', ...game.debugEligibleFreeAgents(11)];
     const names = home ? [s.team.name, HILLTOP_TEAM] : [HILLTOP_TEAM, s.team.name];

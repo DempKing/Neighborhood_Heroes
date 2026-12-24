@@ -249,9 +249,9 @@ export function playerGameThisWeek(state) {
 
 // Lineups
 export function matchSide(state, name, opts = {}) {
-  const ids = rosterOf(state, name);
-  let { lineup } = bestLineup(state, ids);
   const isPlayerTeam = name === state.team.name;
+  // (your own team goes by your lineup screen: pinned spots, and you start unless you said otherwise)
+  let { lineup } = isPlayerTeam ? bestLineup(state) : bestLineup(state, rosterOf(state, name));
   if (isPlayerTeam && state.scandal.downAManSeason === state.league?.sid) {
     lineup = lineup.slice();
     lineup[lineup.length - 1] = { pos: lineup[lineup.length - 1].pos, id: null, rating: 0 };
@@ -316,7 +316,8 @@ export function simGame(state, game, week, clutch = null) {
  * as a kid's overall. Empty spots count as very weak.
  */
 export function teamOverall(state, name) {
-  const { lineup } = bestLineup(state, rosterOf(state, name));
+  const mine = name === state.team.name;
+  const { lineup } = mine ? bestLineup(state) : bestLineup(state, rosterOf(state, name));
   if (!lineup.length) return 0;
   const sum = lineup.reduce((a, p) => a + (p.id ? p.rating : 15), 0);
   return Math.round(sum / lineup.length);
